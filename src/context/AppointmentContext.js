@@ -1,7 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { supabase, supabaseConfigError } from '../lib/supabase';
-import { recordAppointmentAudit } from '../lib/security';
+import {
+  decryptDemoField,
+  encryptDemoField,
+  recordAppointmentAudit,
+} from '../lib/security';
 
 const AppointmentContext = createContext(null);
 const allowedTransitions = {
@@ -26,10 +30,11 @@ function mapAppointment(row) {
     date: row.date_label,
     dateIso: row.date_iso,
     time: row.time_slot,
-    notes: row.notes,
+    notes: decryptDemoField(row.notes || ''),
     status: row.status,
     cancelledBy: row.cancelled_by,
     cancelledAt: row.cancelled_at,
+    createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
@@ -106,7 +111,7 @@ export function AppointmentProvider({ children }) {
         date_label: details.date,
         date_iso: details.dateIso,
         time_slot: details.time,
-        notes: details.notes,
+        notes: await encryptDemoField(details.notes || ''),
       })
       .select('*')
       .single();
@@ -152,6 +157,66 @@ export function AppointmentProvider({ children }) {
     return appointment;
   };
 
+  const deleteAppointment = async (id) => {
+    if (user?.role !== 'admin') throw new Error('Only administrators can delete appointments.');
+    if (!supabase) throw new Error(supabaseConfigError);
+    const { error: deleteError } = await supabase.rpc('admin_delete_appointment', {
+      p_appointment_id: id,
+    });
+    if (deleteError) throw deleteError;
+    setAppointments((current) => current.filter((item) => item.id !== id));
+  };
+
+  const restoreAppointments = async (backupAppointments) => {
+    if (user?.role !== 'admin') throw new Error('Only administrators can restore appointments.');
+    if (!supabase) throw new Error(supabaseConfigError);
+    if (!Array.isArray(backupAppointments) || backupAppointments.length === 0) {
+      throw new Error('The backup does not contain any appointments to restore.');
+    }
+
+    const restoredRows = await Promise.all(backupAppointments.map(async (item) => {
+      if (!item || typeof item.id !== 'string' || typeof item.patientId !== 'string') {
+        throw new Error('The backup contains an invalid appointment record.');
+      }
+      return {
+        id: item.id,
+        patient_id: item.patientId,
+        patient_name: item.patientName,
+        patient_profile_photo: item.patientProfilePhoto || null,
+        patient_email: item.patientEmail,
+        patient_phone: item.patientPhone,
+        doctor_id: item.doctorId,
+        doctor_name: item.doctorName,
+        service_id: item.serviceId,
+        service: item.service,
+        date_label: item.date,
+        date_iso: item.dateIso,
+        time_slot: item.time,
+        notes: await encryptDemoField(typeof item.notes === 'string' ? item.notes : ''),
+        status: item.status,
+        cancelled_by: item.cancelledBy || null,
+        cancelled_at: item.cancelledAt || null,
+        created_at: item.createdAt || new Date().toISOString(),
+      };
+    }));
+
+    const { data: restoredCount, error: restoreError } = await supabase.rpc(
+      'admin_restore_appointments',
+      { p_appointments: restoredRows },
+    );
+    if (restoreError) throw restoreError;
+
+    const restoredItems = restoredRows.map(mapAppointment);
+    setAppointments((current) => {
+      const byId = new Map(current.map((item) => [item.id, item]));
+      restoredItems.forEach((item) => byId.set(item.id, item));
+      return [...byId.values()].sort(
+        (left, right) => new Date(right.createdAt) - new Date(left.createdAt),
+      );
+    });
+    return restoredCount;
+  };
+
   const value = useMemo(() => ({
     appointments,
     ready,
@@ -160,7 +225,9 @@ export function AppointmentProvider({ children }) {
     retry: () => load({ refresh: true }),
     addAppointment,
     updateAppointment,
-  }), [appointments, ready, refreshing, error, load]);
+    deleteAppointment,
+    restoreAppointments,
+  }), [appointments, ready, refreshing, error, load, user?.id, user?.role]);
 
   return (
     <AppointmentContext.Provider value={value}>

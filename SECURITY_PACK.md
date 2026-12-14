@@ -9,10 +9,10 @@ Use this checklist to describe and demonstrate the current implementation accura
 | Secure login | Sign in with a demo account; Supabase Auth stores password hashes rather than plaintext passwords. | Ready after Supabase is configured. Show the hash field only in a controlled Supabase admin view; never show or share a real password. |
 | Password rules and lockout | Enter a weak password on registration or password change, then make five failed login attempts on one device. | Password rules work. Lockout is device-local and keyed by email, not enforced server-side; demonstrate on the same device. |
 | Roles (RBAC) | Sign in as an admin and a doctor/staff account; try opening the admin Security Center as staff. | Ready after roles and RLS migrations are applied. |
-| Audit log | Open Security Center and show successful login, appointment creation, and appointment update entries with timestamps. | These actions are logged. There is no appointment-delete feature/event to demonstrate. |
+| Audit log | Open Security Center and show login, appointment creation/update, deletion, and restore entries with timestamps. | These actions are recorded through the audit RPC; deletion and restore require the latest migration. |
 | Intrusion alert | Trigger five failed attempts and refresh the admin Security Center. | Requires the security migrations and `report-login-lockout` Edge Function. Alerts are client-reported and rate-limited, not independently verified by the server. |
-| Encryption | Create an encrypted backup and verify it with the passphrase. | **Partial:** AES is used for exported backup files only. Sensitive database fields are not encrypted with application-level AES, so this does not meet a requirement to show encrypted fields in the database. |
-| Backup and restore | Create a backup, then verify the encrypted file and record counts. | **Partial:** the app verifies/decrypts a backup preview but does not restore records. Supabase administrator backup/PITR is a separate recovery process and is not the requested in-app restore demonstration. |
+| Encryption | Create an appointment with notes, then show the ciphertext in `appointments.notes` in Supabase and the readable notes in the app. | AES-CBC with a random IV and HMAC integrity check encrypts appointment notes. The demo key is bundled in the client and is extractable; this is a demonstration control, not production key management. |
+| Backup and restore | Create an encrypted backup, delete an appointment, show its audit entry, then restore and show it reappearing. | Admin restore upserts appointments by ID and logs the restore. Profiles are not restored by this feature. |
 | Input validation | Try `' OR 1=1 --` in the login email or a form field and show validation/error handling without a crash. | Supabase client requests use parameterized APIs; this is not executed as SQL. |
 
 ### Demo setup and run order
@@ -23,7 +23,8 @@ Before recording or presenting:
 - Prepare disposable patient, staff/doctor, and admin accounts; verify each role and the admin Security Center in advance.
 - Use synthetic records only. Do not show actual patient information, production credentials, service-role keys, or recovery codes.
 - Keep the required feature order. Allocate about one minute per feature, with the opening/client introduction and closing extras taking the remaining time. Keep the recording under 12 minutes.
-- For the backup item, clearly label the current app action as **verification/preview**, not restore. Do not claim that database fields are AES encrypted.
+- Set the same random 32-character-or-longer `EXPO_PUBLIC_DEMO_FIELD_ENCRYPTION_KEY` in every client build; it is embedded in the app and is demo-only.
+- For the restore demo, create the backup after adding the appointment, delete that appointment from the admin dashboard, then restore the file from Security Center. The restore only covers appointments.
 
 ## Part 1 - Security Features
 
@@ -46,9 +47,9 @@ Before recording or presenting:
 - Initial administrator creation is deliberately database-controlled.
 
 ### 4. Audit log
-- Login, appointment creation, and appointment updates are logged through `record_audit_event`.
+- Login, appointment creation, appointment updates, appointment deletion, and appointment restore are logged through `record_audit_event`.
 - `audit_logs` stores actor, role, action, resource, result, details, and time.
-- Only administrators can read audit logs.
+- Only administrators can read audit logs. The delete and restore RPCs write their audit records in the same database transaction as the data change.
 
 ### 5. Intrusion alert
 - The app enforces a device-local lockout after five failed attempts and submits a client-reported event through a public Supabase Edge Function.
@@ -62,15 +63,16 @@ Before recording or presenting:
 - Each backup uses a random 128-bit IV and a SHA-256-derived key.
 - The current passphrase derivation is a basic project implementation, not a production-grade password-based key derivation function; strengthen it before production use.
 - The backup passphrase is not stored in the app or database.
+- Appointment `notes` are encrypted before being written to Supabase, using AES-CBC with a random IV and an HMAC integrity tag. Existing plaintext notes remain readable for backwards compatibility.
+- `EXPO_PUBLIC_DEMO_FIELD_ENCRYPTION_KEY` is bundled in every client build so clients can decrypt the field. Anyone who extracts the app can recover this demo key; use server-side key management for production or real health data.
 - Supabase HTTPS/TLS protects data in transit; hosted Postgres provides storage protection.
-- Application-level AES encryption is not applied to sensitive profile or appointment columns in the database. Do not describe those database fields as AES-encrypted.
 
 ### 7. Backup and restore
 - The Admin Security Center exports profile records and appointments as an encrypted file; profile image files and security/audit logs are not included.
 - The app computes a SHA-256 checksum and submits backup metadata to Supabase.
-- **Verify encrypted backup** checks the passphrase and supported format, then displays profile and appointment counts. It does not restore application data.
-- Actual disaster recovery is performed through the Supabase/Postgres backup and point-in-time recovery service.
-- The in-app flow does not yet satisfy a demo requiring a record to be changed/deleted and then restored from the exported file.
+- **Verify encrypted backup** checks the passphrase and supported format, then displays profile and appointment counts without changing app data.
+- **Restore appointments from backup** upserts appointment records by ID through an admin-only database function and writes an audit event. It does not restore profiles, profile images, security events, or audit logs.
+- The export is a demo convenience, not a substitute for Supabase/Postgres backups and point-in-time recovery.
 
 ### 8. Input validation and SQL injection
 - Supabase client queries use parameterized APIs.
@@ -107,6 +109,10 @@ Before recording or presenting:
 ### 3. Security policy and RA 10173
 
 - Collect only data needed to register, schedule, and manage dental appointments.
+- Treat health information as sensitive personal information and apply heightened access, retention, and disclosure safeguards.
+- Designate a Data Protection Officer (DPO), publish the DPO contact, and maintain required privacy documentation and registrations.
+- Treat the clinic as the personal information controller and Supabase as a personal information processor when it processes data on the clinic's behalf; document applicable processor and cross-border safeguards.
+- If a breach meets the applicable notification criteria, notify the National Privacy Commission and affected data subjects within 72 hours, as required by the applicable rules.
 - Restrict personal data to authorized roles.
 - Obtain appropriate consent for collection and display of profile and appointment data.
 - Support accuracy, correction, and authorized deletion.
@@ -123,14 +129,14 @@ Before recording or presenting:
 | Patient appointment alteration | Medium | High | High | RLS, transition checks, status audit log |
 | Supabase misconfiguration | Low-Medium | Critical | High | Environment review, migration review, key separation |
 | Lost or stolen backup | Low-Medium | High | High | Encrypted export, strong passphrase, restricted sharing |
-| Mobile account lockout abuse | Medium | Medium | Medium | Device-local per-email 15-minute lockout and client-reported security alert |
+| Lockout bypass by clearing app data | Medium | Medium | Medium | Document device-local limitation; rely on hosted authentication protections for production |
 
 ### 5. Incident response and contingency
 
 1. Detect: review security-events and audit logs.
 2. Contain: lock/disable account, rotate credentials, revoke Supabase sessions.
 3. Eradicate: remove unauthorized role/data changes and patch the cause.
-4. Recover: restore approved state from Supabase/PITR or encrypted backup.
+4. Recover: restore appointments from a verified encrypted app backup; recover profiles and other data through Supabase/PITR or the approved account-provisioning process.
 5. Notify: inform clinic management and affected users when required.
 6. Document: record timeline, evidence, decisions, and remediation.
 7. Contingency: maintain two authorized administrators, export encrypted backups, and retain Supabase recovery procedures.
@@ -143,7 +149,7 @@ Before recording or presenting:
 | 2 | Add password validation and lockout | Password rules and device-local lockout implemented; server-enforced lockout remains |
 | 3 | Add admin/staff/patient roles | Implemented |
 | 4 | Add audit and security-event tables | Implemented migration |
-| 5 | Add Security Center and AES backup | Security Center and encrypted export/verification implemented; database-field AES and in-app restore remain |
-| 6 | Enable migration and production environment controls | Deployment step |
+| 5 | Add Security Center, AES field encryption, and backup restore | Encrypted appointment notes and admin appointment restore implemented for demonstration; client key is extractable and profiles are not restored |
+| 6 | Enable migrations and configure the demo encryption key | Deployment step |
 | 7 | Test role boundaries and injection payloads | Required verification |
 | 8 | Train clinic staff and document incidents | Operational step |

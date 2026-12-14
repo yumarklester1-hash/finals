@@ -21,7 +21,7 @@ import { spacing, radius } from '../theme/theme';
 export default function SecurityScreen() {
   const router = useRouter();
   const { user, users } = useAuth();
-  const { appointments } = useAppointments();
+  const { appointments, restoreAppointments } = useAppointments();
   const { colors, typography } = useTheme();
   const styles = createStyles(colors, typography);
   const [passphrase, setPassphrase] = useState('');
@@ -129,10 +129,74 @@ export default function SecurityScreen() {
       setMessage(`Backup verified: ${backup.profiles?.length || 0} profiles and ${backup.appointments.length} appointments.`);
       Alert.alert(
         'Backup verified',
-        'The encrypted backup is valid. No app data was restored. To restore production data, use the Supabase administrator backup/restore procedure.',
+        'The encrypted backup is valid. Verification made no changes. Use Restore appointments from backup to restore appointments; use Supabase backup/PITR for profiles and other production data.',
       );
     } catch (error) {
       Alert.alert('Backup verification failed', error.message || 'Unable to verify the backup.');
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const applyAppointmentRestore = async (backupAppointments) => {
+    setWorking(true);
+    setMessage('');
+    try {
+      const restoredCount = await restoreAppointments(backupAppointments);
+      setMessage(`Restored ${restoredCount} appointments. Profiles were not restored.`);
+      await loadSecurityRecords();
+      Alert.alert(
+        'Appointments restored',
+        `${restoredCount} appointments were restored. The action was recorded in the audit log.`,
+      );
+    } catch (error) {
+      Alert.alert('Restore failed', error.message || 'Unable to restore appointments.');
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const restoreAppointmentsFromBackup = async () => {
+    if (passphrase.length < 12) {
+      Alert.alert('Passphrase required', 'Enter the passphrase used to create the backup.');
+      return;
+    }
+    setWorking(true);
+    setMessage('');
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: '*/*',
+        copyToCacheDirectory: true,
+      });
+      if (picked.canceled) return;
+      const payload = await FileSystem.readAsStringAsync(picked.assets[0].uri, {
+        encoding: FileSystem.EncodingType.UTF8,
+      });
+      const backup = aesDecryptJson(payload, passphrase);
+      if (
+        backup.format !== 'dental-app-security-backup'
+        || backup.version !== 1
+        || !Array.isArray(backup.appointments)
+        || backup.appointments.length === 0
+      ) {
+        throw new Error('This backup has no supported appointments to restore.');
+      }
+
+      setWorking(false);
+      Alert.alert(
+        'Restore appointments?',
+        `Restore ${backup.appointments.length} appointments? Matching IDs will be overwritten. Profiles are not restored.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Restore',
+            style: 'destructive',
+            onPress: () => applyAppointmentRestore(backup.appointments),
+          },
+        ],
+      );
+    } catch (error) {
+      Alert.alert('Restore failed', error.message || 'Unable to read the backup.');
     } finally {
       setWorking(false);
     }
@@ -184,6 +248,7 @@ export default function SecurityScreen() {
           />
           <AppButton title="Create encrypted backup" onPress={exportBackup} loading={working} />
           <AppButton title="Verify encrypted backup" variant="outline" onPress={restorePreview} loading={working} style={styles.secondButton} />
+          <AppButton title="Restore appointments from backup" variant="outline" onPress={restoreAppointmentsFromBackup} loading={working} style={styles.secondButton} />
           {message ? <Text style={styles.message}>{message}</Text> : null}
         </View>
 

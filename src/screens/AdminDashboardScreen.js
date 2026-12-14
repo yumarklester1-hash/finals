@@ -39,7 +39,7 @@ export default function AdminDashboardScreen() {
     uploadUserProfilePhoto,
     refreshProfiles,
   } = useAuth();
-  const { appointments, refreshing, retry } = useAppointments();
+  const { appointments, refreshing, retry, deleteAppointment } = useAppointments();
   const { colors, typography } = useTheme();
   const [section, setSection] = useState('appointments');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -90,6 +90,28 @@ export default function AdminDashboardScreen() {
   const openProfile = (profile) => {
     setSelectedProfile(profile);
     setSpecialty(profile.specialty || '');
+  };
+
+  const confirmDeleteAppointment = (appointment) => {
+    Alert.alert(
+      'Delete appointment?',
+      'This permanently removes the appointment. You can restore it later from an encrypted backup.',
+      [
+        { text: 'Keep appointment', style: 'cancel' },
+        {
+          text: 'Delete appointment',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteAppointment(appointment.id);
+              Alert.alert('Appointment deleted', 'The deletion was recorded in the audit log.');
+            } catch (error) {
+              Alert.alert('Unable to delete appointment', error.message || 'Please try again.');
+            }
+          },
+        },
+      ],
+    );
   };
 
   const openCreateDoctor = () => {
@@ -353,23 +375,32 @@ export default function AdminDashboardScreen() {
                   ? visibleAppointments
                   : visibleAppointments.slice(0, 10)
                 ).map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.appointmentCard}
-                onPress={() => router.push(`/appointment/${item.id}`)}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-              >
-                <View style={styles.appointmentInfo}>
-                  <Text style={styles.patientName}>{item.patientName}</Text>
-                  <Text style={styles.service}>{item.service} · {item.doctorName}</Text>
-                  <Text style={styles.date}>{item.date} at {item.time}</Text>
-                </View>
-                <View style={styles.cardMeta}>
-                  <AppointmentStatusBadge status={item.status} />
-                  <Ionicons name="chevron-forward" size={18} color={colors.placeholder} />
-                </View>
-              </TouchableOpacity>
+                  <View key={item.id} style={styles.appointmentCard}>
+                    <TouchableOpacity
+                      style={styles.appointmentCardContent}
+                      onPress={() => router.push(`/appointment/${item.id}`)}
+                      activeOpacity={0.8}
+                      accessibilityRole="button"
+                    >
+                      <View style={styles.appointmentInfo}>
+                        <Text style={styles.patientName}>{item.patientName}</Text>
+                        <Text style={styles.service}>{item.service} · {item.doctorName}</Text>
+                        <Text style={styles.date}>{item.date} at {item.time}</Text>
+                      </View>
+                      <View style={styles.cardMeta}>
+                        <AppointmentStatusBadge status={item.status} />
+                        <Ionicons name="chevron-forward" size={18} color={colors.placeholder} />
+                      </View>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.deleteAppointmentButton}
+                      onPress={() => confirmDeleteAppointment(item)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Delete appointment for ${item.patientName}`}
+                    >
+                      <Ionicons name="trash-outline" size={20} color={colors.danger} />
+                    </TouchableOpacity>
+                  </View>
                 ))}
                 {visibleAppointments.length > 10 ? (
                   <TouchableOpacity
@@ -700,6 +731,8 @@ function createStyles(colors, typography) {
     filterText: { ...typography.caption },
     filterTextSelected: { color: colors.white, fontWeight: '700' },
     appointmentCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm },
+    appointmentCardContent: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+    deleteAppointmentButton: { padding: spacing.sm, marginLeft: spacing.xs },
     appointmentInfo: { flex: 1 },
     patientName: { ...typography.body, fontWeight: '700' },
     service: { ...typography.caption, color: colors.secondary, marginTop: 2 },

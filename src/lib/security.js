@@ -6,6 +6,18 @@ import { supabase } from './supabase';
 const LOCKOUT_KEY = 'dental-app-login-lockout';
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
+const FIELD_ENCRYPTION_PREFIX = 'dental-aes:v1';
+
+function getDemoFieldKeys() {
+  const secret = process.env.EXPO_PUBLIC_DEMO_FIELD_ENCRYPTION_KEY;
+  if (!secret || secret.length < 32) {
+    throw new Error('Set EXPO_PUBLIC_DEMO_FIELD_ENCRYPTION_KEY to a random value of at least 32 characters.');
+  }
+  return {
+    encryptionKey: CryptoJS.SHA256(`encryption:${secret}`),
+    authenticationKey: CryptoJS.SHA256(`authentication:${secret}`),
+  };
+}
 
 export function validatePassword(password) {
   if (password.length < 8) return 'Use at least 8 characters';
@@ -142,4 +154,60 @@ export function aesDecryptJson(payload, passphrase) {
   const text = decrypted.toString(CryptoJS.enc.Utf8);
   if (!text) throw new Error('Incorrect backup passphrase.');
   return JSON.parse(text);
+}
+
+export async function encryptDemoField(value) {
+  if (typeof value !== 'string') throw new Error('Encrypted field values must be text.');
+  if (!value) return '';
+
+  const { encryptionKey, authenticationKey } = getDemoFieldKeys();
+  const ivBytes = await Crypto.getRandomBytesAsync(16);
+  const iv = CryptoJS.lib.WordArray.create(Array.from(ivBytes));
+  const encrypted = CryptoJS.AES.encrypt(value, encryptionKey, {
+    iv,
+    mode: CryptoJS.mode.CBC,
+    padding: CryptoJS.pad.Pkcs7,
+  });
+  const ivBase64 = CryptoJS.enc.Base64.stringify(iv);
+  const ciphertext = encrypted.ciphertext.toString(CryptoJS.enc.Base64);
+  const authenticatedPayload = `${FIELD_ENCRYPTION_PREFIX}:${ivBase64}:${ciphertext}`;
+  const tag = CryptoJS.HmacSHA256(authenticatedPayload, authenticationKey)
+    .toString(CryptoJS.enc.Base64);
+  return `${authenticatedPayload}:${tag}`;
+}
+
+export function decryptDemoField(value) {
+  if (typeof value !== 'string') throw new Error('Encrypted field values must be text.');
+  if (!value.startsWith('dental-aes:')) return value;
+
+  const [prefix, version, ivBase64, ciphertextBase64, tag, ...extra] = value.split(':');
+  if (
+    prefix !== 'dental-aes'
+    || version !== 'v1'
+    || !ivBase64
+    || !ciphertextBase64
+    || !tag
+    || extra.length
+  ) {
+    throw new Error('Unsupported encrypted field format.');
+  }
+
+  const { encryptionKey, authenticationKey } = getDemoFieldKeys();
+  const authenticatedPayload = `${FIELD_ENCRYPTION_PREFIX}:${ivBase64}:${ciphertextBase64}`;
+  const expectedTag = CryptoJS.HmacSHA256(authenticatedPayload, authenticationKey)
+    .toString(CryptoJS.enc.Base64);
+  if (tag !== expectedTag) {
+    throw new Error('Encrypted field integrity check failed. Check the demo key and stored value.');
+  }
+
+  const decrypted = CryptoJS.AES.decrypt(
+    { ciphertext: CryptoJS.enc.Base64.parse(ciphertextBase64) },
+    encryptionKey,
+    {
+      iv: CryptoJS.enc.Base64.parse(ivBase64),
+      mode: CryptoJS.mode.CBC,
+      padding: CryptoJS.pad.Pkcs7,
+    },
+  );
+  return decrypted.toString(CryptoJS.enc.Utf8);
 }

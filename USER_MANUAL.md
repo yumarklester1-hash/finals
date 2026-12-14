@@ -58,9 +58,10 @@ Password recovery requires Supabase Auth email delivery to be configured and the
 ## 9. Administrator
 1. Sign in with an administrator account.
 2. Review all clinic appointments.
-3. Create doctor accounts and reset doctor passwords.
-4. Update dentist specialties and profile photos.
-5. Open **Security Center** to review audit and intrusion events.
+3. Use the trash button beside an appointment to permanently delete it; confirm the prompt. The deletion is recorded in the audit log.
+4. Create doctor accounts and reset doctor passwords.
+5. Update dentist specialties and profile photos.
+6. Open **Security Center** to review audit and intrusion events.
 
 ## 10. Encrypted backup
 1. Open Admin Dashboard, then **Open Security Center**.
@@ -69,10 +70,18 @@ Password recovery requires Supabase Auth email delivery to be configured and the
 4. Save or share the `.enc` file through the device sharing sheet.
 5. Keep the passphrase separate from the backup file. The export contains profile records and appointments, not profile image files or security/audit logs.
 
-## 11. Backup verification (preview only)
+## 11. Verify a backup
 1. Open Security Center.
 2. Enter the original passphrase.
 3. Tap **Verify encrypted backup**.
 4. Select the `.enc` backup.
-5. Confirm that the backup is valid and profile/appointment counts are displayed. This verification does not restore data.
-6. For production database restoration, use the Supabase administrator backup/PITR process.
+5. Confirm that the backup is valid and profile/appointment counts are displayed. Verification does not change app data.
+
+## 12. Restore appointments
+1. Open Security Center and enter the passphrase used to create the backup.
+2. Tap **Restore appointments from backup** and select the `.enc` file.
+3. Confirm the restore. Matching appointment IDs are overwritten; missing appointment IDs are inserted.
+4. Check the admin dashboard and Security Center audit log for the restored appointments and restore event.
+5. This app restore does not restore profiles, profile images, security events, or audit logs. Use the Supabase administrator backup/PITR process for production database recovery.
+
+Appointment notes are encrypted in Supabase using a demo key configured in the app environment. That key is bundled in the client and is not suitable for production data.

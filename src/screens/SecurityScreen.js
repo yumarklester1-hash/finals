@@ -18,6 +18,29 @@ import { aesDecryptJson, aesEncryptJson } from '../lib/security';
 import { dashboardRouteForRole } from '../lib/roles';
 import { spacing, radius } from '../theme/theme';
 
+async function readBackupFile(uri) {
+  let fileSystemError;
+  try {
+    return await FileSystem.readAsStringAsync(uri, {
+      encoding: FileSystem.EncodingType.UTF8,
+    });
+  } catch (error) {
+    fileSystemError = error;
+  }
+
+  try {
+    const response = await fetch(uri);
+    if (!response.ok && response.status !== 0) {
+      throw new Error(`File read returned status ${response.status}.`);
+    }
+    return await response.text();
+  } catch (fetchError) {
+    const fileSystemMessage = fileSystemError?.message || String(fileSystemError);
+    const fetchMessage = fetchError?.message || String(fetchError);
+    throw new Error(`Unable to read the selected backup. FileSystem: ${fileSystemMessage}. Fetch: ${fetchMessage}`);
+  }
+}
+
 export default function SecurityScreen() {
   const router = useRouter();
   const { user, users } = useAuth();
@@ -116,12 +139,10 @@ export default function SecurityScreen() {
     try {
       const picked = await DocumentPicker.getDocumentAsync({
         type: '*/*',
-        copyToCacheDirectory: true,
+        copyToCacheDirectory: false,
       });
-      if (picked.canceled) return;
-      const payload = await FileSystem.readAsStringAsync(picked.assets[0].uri, {
-        encoding: FileSystem.EncodingType.UTF8,
-      });
+      if (picked.canceled || !picked.assets?.length) return;
+      const payload = await readBackupFile(picked.assets[0].uri);
       const backup = aesDecryptJson(payload, passphrase);
       if (
         backup.format !== 'dental-app-security-backup'
@@ -170,12 +191,10 @@ export default function SecurityScreen() {
     try {
       const picked = await DocumentPicker.getDocumentAsync({
         type: '*/*',
-        copyToCacheDirectory: true,
+        copyToCacheDirectory: false,
       });
-      if (picked.canceled) return;
-      const payload = await FileSystem.readAsStringAsync(picked.assets[0].uri, {
-        encoding: FileSystem.EncodingType.UTF8,
-      });
+      if (picked.canceled || !picked.assets?.length) return;
+      const payload = await readBackupFile(picked.assets[0].uri);
       const backup = aesDecryptJson(payload, passphrase);
       if (
         backup.format !== 'dental-app-security-backup'

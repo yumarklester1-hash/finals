@@ -139,7 +139,7 @@ export default function SecurityScreen() {
     try {
       const picked = await DocumentPicker.getDocumentAsync({
         type: '*/*',
-        copyToCacheDirectory: false,
+        copyToCacheDirectory: true,
       });
       if (picked.canceled || !picked.assets?.length) return;
       const payload = await readBackupFile(picked.assets[0].uri);
@@ -191,7 +191,7 @@ export default function SecurityScreen() {
     try {
       const picked = await DocumentPicker.getDocumentAsync({
         type: '*/*',
-        copyToCacheDirectory: false,
+        copyToCacheDirectory: true,
       });
       if (picked.canceled || !picked.assets?.length) return;
       const payload = await readBackupFile(picked.assets[0].uri);

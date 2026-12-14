@@ -9,7 +9,7 @@ Use this checklist to describe and demonstrate the current implementation accura
 | Secure login | Sign in with a demo account; Supabase Auth stores password hashes rather than plaintext passwords. | Ready after Supabase is configured. Show the hash field only in a controlled Supabase admin view; never show or share a real password. |
 | Password rules and lockout | Enter a weak password on registration or password change, then make five failed login attempts on one device. | Password rules work. Lockout is device-local and keyed by email, not enforced server-side; demonstrate on the same device. |
 | Roles (RBAC) | Sign in as an admin and a doctor/staff account; try opening the admin Security Center as staff. | Ready after roles and RLS migrations are applied. |
-| Audit log | Open Security Center and show login, appointment creation/update, deletion, and restore entries with timestamps. | These actions are recorded through the audit RPC; deletion and restore require the latest migration. |
+| Audit log | Open Security Center and show login, appointment creation/update, deletion, and restore entries with timestamps. | These actions are recorded through the audit RPC; deletion and restore require both appointment-restore migrations. |
 | Intrusion alert | Trigger five failed attempts and refresh the admin Security Center. | Requires the security migrations and `report-login-lockout` Edge Function. Alerts are client-reported and rate-limited, not independently verified by the server. |
 | Encryption | Create an appointment with notes, then show the ciphertext in `appointments.notes` in Supabase and the readable notes in the app. | AES-CBC with a random IV and HMAC integrity check encrypts appointment notes. The demo key is bundled in the client and is extractable; this is a demonstration control, not production key management. |
 | Backup and restore | Create an encrypted backup, delete an appointment, show its audit entry, then restore and show it reappearing. | Admin restore upserts appointments by ID and logs the restore. Profiles are not restored by this feature. |
@@ -51,7 +51,8 @@ Before recording or presenting:
 ### 4. Audit log
 - Login, appointment creation, appointment updates, appointment deletion, and appointment restore are logged through `record_audit_event`.
 - `audit_logs` stores actor, role, action, resource, result, details, and time.
-- Only administrators can read audit logs. The delete and restore RPCs write their audit records in the same database transaction as the data change.
+- Only administrators can read audit logs, and no authenticated update/delete policies are defined. The delete and restore RPCs write their audit records in the same database transaction as the data change.
+- The log is append-only by policy, not tamper-proof: authenticated clients can call `record_audit_event` with arbitrary action/details attributed to themselves, so some entries may be forged. Restrict direct event creation and move critical audit generation server-side before production.
 
 ### 5. Intrusion alert
 - The app enforces a device-local lockout after five failed attempts and submits a client-reported event through a public Supabase Edge Function.
@@ -63,7 +64,7 @@ Before recording or presenting:
 
 ### 6. Encryption
 - Exported clinic backups use AES-CBC with PKCS7 padding and a random 128-bit IV. Separate SHA-256-derived keys encrypt and authenticate the payload with HMAC-SHA256; verification and restore reject a modified file or wrong passphrase before using its contents.
-- The current passphrase derivation is a basic project implementation, not a production-grade password-based key derivation function; strengthen it before production use.
+- HMAC detects modification but does not slow offline guessing of a weak passphrase. The current SHA-256 derivation is not a production-grade password-based key derivation function; use a high-entropy passphrase and adopt PBKDF2 or another suitable KDF before production.
 - The backup passphrase is not stored in the app or database.
 - Appointment `notes` are encrypted before being written to Supabase, using AES-CBC with a random IV and an HMAC integrity tag. Existing plaintext notes remain readable for backwards compatibility.
 - The client-side field key protects notes from someone who has only a database dump, provided the app bundle is not also exposed. It does not protect against someone who can inspect the app bundle or use an authorized client.
@@ -75,7 +76,9 @@ Before recording or presenting:
 - The app computes a SHA-256 checksum and submits backup metadata to Supabase; the backup itself is authenticated with HMAC-SHA256.
 - **Verify encrypted backup** checks the HMAC, passphrase, and supported format, then displays profile and appointment counts without changing app data.
 - **Restore appointments from backup** upserts appointment records by ID through an admin-only database function and writes an audit event. It does not restore profiles, profile images, security events, or audit logs.
+- Matching IDs are overwritten with the backup snapshot, so newer edits are lost. Restore deliberately reinstates the backup's status inside its admin-only operation; ordinary status transitions remain restricted. If a referenced patient/doctor account no longer exists, the foreign-key error aborts the restore transaction.
 - Only authenticated version-2 backups created by the current app can be verified/restored. Re-create older backups before using this flow.
+- A backup may retain data after a patient erasure request. Track every exported/shared copy, limit access, and destroy copies according to the clinic's retention policy; re-apply approved erasures after restore.
 - The export is a demo convenience, not a substitute for Supabase/Postgres backups and point-in-time recovery.
 
 ### 8. Input validation and SQL injection
@@ -94,7 +97,7 @@ Before recording or presenting:
 | Appointment records | Confidential | Access control, auditability |
 | Login credentials | Highly sensitive | Hashing, lockout, recovery |
 | Profile photos | Sensitive | Private storage, row-level authorization, and one-hour signed URLs |
-| Audit/security logs | Restricted | Tamper detection and admin read-only |
+| Audit/security logs | Restricted | Admin read-only; append-only by policy, but authenticated clients can submit forged entries |
 | Backup files | Highly sensitive | AES encryption and passphrase protection |
 | Supabase service role key | Secret | Server/CI only, never client-side |
 
@@ -120,12 +123,10 @@ Before recording or presenting:
 - Complete a Privacy Impact Assessment before a real-data deployment. The clinic/DPO must set retention periods; the app does not automatically purge records.
 - Provide an actual privacy notice and explicit health-data consent before collecting real patient data; the current registration checkbox is not a substitute for that review.
 - Patients must contact the DPO for access or erasure requests; the app has no request-submission workflow. Re-apply approved erasure requests after restoring a backup.
-- Restrict personal data to authorized roles.
-- Obtain appropriate consent for collection and display of profile and appointment data.
-- Support accuracy, correction, and authorized deletion.
-- Notify users of privacy and security practices.
-- Retain audit and business records only for legitimate operational requirements.
-- Report suspected breaches promptly and contain unauthorized access.
+- Use role-based access and privacy by design; provide an approved notice and specific health-data consent before collecting real data.
+- Route access, correction, and erasure requests through the DPO; re-apply approved erasures after restore and control retained backup copies.
+- Set documented retention periods for live records, audit data, and backups; the app does not automatically purge them.
+- Follow applicable breach response and notification deadlines, and retain records only for documented legal/operational purposes.
 - Apply privacy principles, security safeguards, data-subject rights, transparency, and accountability consistent with the Philippine Data Privacy Act of 2012 (Republic Act No. 10173).
 
 ### 4. Risk assessment
@@ -138,6 +139,7 @@ Before recording or presenting:
 | Lost or stolen backup | Low-Medium | High | High | Encrypted export, strong passphrase, restricted sharing |
 | Mistaken or malicious appointment deletion/restore | Medium | High | High | Confirmation, atomic audit logging, least privilege, and re-apply approved erasure requests after restore |
 | Extraction of bundled field key | High | High | High | Demo data only; move key handling server-side before real patient data |
+| Lost or stolen phone with active session | Medium | High | High | Revoke sessions, require device lock, and use encrypted platform storage before production |
 | Lockout bypass by clearing app data | Medium | Medium | Medium | Document device-local limitation; rely on hosted authentication protections for production |
 
 ### 5. Incident response and contingency
@@ -167,9 +169,13 @@ Before recording or presenting:
 
 | Test | Expected result | Result |
 |---|---|---|
-| Expo web export | App bundles successfully | Passed; export warns that `assets/favicon.png` is missing |
+| Expo web export | App bundles successfully with configured favicon | Passed after restoring `assets/favicon.png` |
 | Backup/field crypto smoke test | Round-trip succeeds; incorrect passphrase and tampered backup/field are rejected | Passed locally |
 | Patient A reads Patient B appointment | Row-level security denies access | Pending; requires a configured demo Supabase project |
 | Staff opens Security Center | Route redirects and admin-only queries are denied | Pending; requires a configured demo Supabase project |
 | Restore pending, confirmed, completed, and cancelled appointments | All statuses restore with notes still encrypted in `appointments.notes` | Pending; apply the latest migrations and test with disposable records |
+| Restore old pending snapshot after appointment is completed | Admin restore returns the matching row to the snapshot's pending state | Pending; requires a configured demo Supabase project |
+| Restore references a deleted patient/doctor | Restore fails atomically with a foreign-key error | Pending; requires disposable records in a configured demo project |
+| Patient/staff call delete or restore RPC | Both RPCs deny the non-admin caller | Pending; requires a configured demo Supabase project |
 | Modified backup is restored in the app | HMAC verification rejects it before any database write | Local crypto check passed; full app/database integration pending |
+| SQL-injection payload, weak password, and five-failure lockout | Input is safely rejected; lockout event appears for admin | Pending; requires manual app testing with disposable accounts |

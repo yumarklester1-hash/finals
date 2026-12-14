@@ -83,12 +83,13 @@ Password recovery requires Supabase Auth email delivery to be configured and the
 ## 12. Restore appointments
 1. Open Security Center and enter the passphrase used to create the backup.
 2. Tap **Restore appointments from backup** and select the `.enc` file.
-3. Confirm the restore. Matching appointment IDs are overwritten; missing appointment IDs are inserted.
+3. Confirm the restore. Matching IDs are overwritten with the backup snapshot (newer changes are lost); missing appointment IDs are inserted. If a referenced patient/doctor account has been deleted, the entire restore fails and no rows are restored.
 4. Check the admin dashboard and Security Center audit log for the restored appointments and restore event.
-5. This app restore does not restore profiles, profile images, security events, or audit logs. Re-apply any approved patient erasure requests after restoring. Use the Supabase administrator backup/PITR process for production database recovery.
+5. This app restore does not restore profiles, profile images, security events, or audit logs. Re-apply any approved patient erasure requests after restoring, and track/destroy all backup copies under the clinic's retention policy.
+6. Use the Supabase administrator backup/PITR process for production database recovery.
 
 Appointment notes are encrypted in Supabase using a demo key configured in the app environment. That key is bundled in the client and is not suitable for production data.
 
 ## 13. Privacy requests
 
-Patients should contact the clinic's Data Protection Officer for access, correction, or deletion requests. The app does not provide a request-submission workflow; the clinic must publish the DPO's actual contact details and follow its approved privacy process.
+Patients should contact the clinic's Data Protection Officer for access, correction, or deletion requests. The app does not provide a request-submission workflow; the clinic must publish the DPO's actual contact details and follow its approved privacy process. Profile erasure must be handled manually by the DPO through the approved Supabase administration process; the app only deletes appointments.

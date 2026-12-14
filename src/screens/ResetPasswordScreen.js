@@ -8,6 +8,7 @@ import ThemeModeToggle from '../components/ThemeModeToggle';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../lib/supabase';
 import { spacing } from '../theme/theme';
+import { validatePassword } from '../lib/security';
 
 function getRecoveryTokens(url) {
   const fragment = url.includes('#') ? url.split('#')[1] : '';
@@ -63,8 +64,9 @@ export default function ResetPasswordScreen() {
   }, []);
 
   const savePassword = async () => {
-    if (password.length < 6) {
-      setError('Use at least 6 characters.');
+    const passwordError = validatePassword(password);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
     if (password !== confirmPassword) {
@@ -105,7 +107,7 @@ export default function ResetPasswordScreen() {
               <InputField
                 label="New password"
                 icon="lock-closed-outline"
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters with a letter and number"
                 isPassword
                 value={password}
                 onChangeText={setPassword}

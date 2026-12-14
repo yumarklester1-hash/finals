@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,14 @@ import ThemeModeToggle from '../components/ThemeModeToggle';
 import { useTheme } from '../context/ThemeContext';
 import { spacing } from '../theme/theme';
 import { useAuth } from '../context/AuthContext';
+import { dashboardRouteForRole } from '../lib/roles';
+import {
+  checkLoginLockout,
+  clearLoginFailures,
+  recordFailedLogin,
+  recordLoginAudit,
+  reportLoginLockout,
+} from '../lib/security';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -28,6 +36,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const loginInProgress = useRef(false);
 
   const validate = () => {
     const next = {};
@@ -39,19 +48,44 @@ export default function LoginScreen() {
   };
 
   const handleLogin = async () => {
+    if (loginInProgress.current) return;
     if (!validate()) return;
+    loginInProgress.current = true;
     setLoading(true);
+    let navigating = false;
     try {
-      const user = await login(email, password);
-      if (!user) {
-        setErrors({ credentials: 'Email or password is incorrect' });
+      const lockout = await checkLoginLockout(email);
+      if (lockout.blocked) {
+        setErrors({
+          credentials: `Too many failed attempts. Try again in ${lockout.remainingMinutes} minute(s).`,
+        });
         return;
       }
-      router.replace(user.role === 'admin' ? '/admin' : user.role === 'doctor' ? '/doctor' : '/home');
+
+      const user = await login(email, password);
+      if (!user) {
+        const failure = await recordFailedLogin(email);
+        if (failure.blocked) {
+          setErrors({ credentials: 'Account temporarily locked after 5 failed attempts.' });
+          await reportLoginLockout();
+        } else {
+          setErrors({
+            credentials: `Email or password is incorrect (${failure.attempts}/5 attempts).`,
+          });
+        }
+        return;
+      }
+      await clearLoginFailures(email).catch((storageError) => {
+        console.warn('Unable to clear saved login failures after successful login.', storageError);
+      });
+      await recordLoginAudit(user.id);
+      router.replace(dashboardRouteForRole(user.role));
+      navigating = true;
     } catch (error) {
       setErrors({ credentials: error.message || 'Unable to sign in. Please try again.' });
     } finally {
-      setLoading(false);
+      loginInProgress.current = false;
+      if (!navigating) setLoading(false);
     }
   };
 
@@ -106,7 +140,7 @@ export default function LoginScreen() {
           <AppButton title="Log In" onPress={handleLogin} loading={loading} />
 
           <Text style={styles.doctorNote}>
-            Doctor accounts are managed by the clinic.
+            Doctor and clinic staff accounts are managed by the clinic.
           </Text>
 
           <View style={styles.footerRow}>

@@ -9,6 +9,7 @@ import ThemeModeToggle from '../components/ThemeModeToggle';
 import { useAppointments } from '../context/AppointmentContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { dashboardRouteForRole, isClinicTeamRole } from '../lib/roles';
 import { radius, spacing } from '../theme/theme';
 
 export default function HomeScreen() {
@@ -29,11 +30,10 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!user) router.replace('/login');
-    else if (user.role === 'admin') router.replace('/admin');
-    else if (user.role === 'doctor') router.replace('/doctor');
+    else if (user.role !== 'patient') router.replace(dashboardRouteForRole(user.role));
   }, [router, user]);
 
-  if (!user || user.role === 'doctor') {
+  if (!user || isClinicTeamRole(user.role) || user.role === 'admin') {
     return null;
   }
 
@@ -97,7 +97,7 @@ export default function HomeScreen() {
         <AppButton
           title="Find a dentist"
           variant="outline"
-          onPress={() => router.push('/appointments')}
+          onPress={() => router.push('/dentists')}
           style={styles.button}
         />
         <ThemeModeToggle />

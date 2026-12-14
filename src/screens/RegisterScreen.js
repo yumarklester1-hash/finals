@@ -19,6 +19,7 @@ import { useTheme } from '../context/ThemeContext';
 import { radius, spacing } from '../theme/theme';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
+import { validatePassword, validatePhone } from '../lib/security';
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -37,7 +38,10 @@ export default function RegisterScreen() {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
-  const update = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }));
+  const update = (key) => (value) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setErrors((current) => ({ ...current, [key]: undefined, form: undefined }));
+  };
 
   const validate = () => {
     const next = {};
@@ -46,8 +50,9 @@ export default function RegisterScreen() {
     if (!form.email.trim()) next.email = 'Email is required';
     else if (!/\S+@\S+\.\S+/.test(form.email)) next.email = 'Enter a valid email';
     if (!form.phone.trim()) next.phone = 'Phone number is required';
+    else if (!validatePhone(form.phone)) next.phone = 'Enter a valid Philippine mobile number';
     if (!form.password) next.password = 'Password is required';
-    else if (form.password.length < 6) next.password = 'At least 6 characters';
+    else if (validatePassword(form.password)) next.password = validatePassword(form.password);
     if (form.confirmPassword !== form.password)
       next.confirmPassword = 'Passwords do not match';
     if (!agreed) next.terms = 'Please accept the Terms to continue';
@@ -134,7 +139,7 @@ export default function RegisterScreen() {
 
           <InputField
             label="Phone Number"
-            icon="star"
+            icon="call-outline"
             placeholder="09XX XXX XXXX"
             keyboardType="phone-pad"
             value={form.phone}
@@ -145,7 +150,7 @@ export default function RegisterScreen() {
           <InputField
             label="Password"
             icon="lock-closed-outline"
-            placeholder="At least 6 characters"
+            placeholder="At least 8 characters with a letter and number"
             isPassword
             value={form.password}
             onChangeText={update('password')}
@@ -166,6 +171,8 @@ export default function RegisterScreen() {
             style={styles.termsRow}
             onPress={() => setAgreed((prev) => !prev)}
             activeOpacity={0.7}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: agreed }}
           >
             <View style={[styles.checkbox, agreed && styles.checkboxChecked]}>
               {agreed && <Ionicons name="checkmark" size={14} color={colors.white} />}
@@ -235,7 +242,7 @@ function createStyles(colors, typography) {
     lineHeight: 18,
   },
   termsLink: {
-    color: colors.primary,
+    color: colors.secondary,
     fontWeight: '600',
   },
   errorText: {

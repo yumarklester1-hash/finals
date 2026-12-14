@@ -94,7 +94,7 @@ Deno.serve(async (request) => {
     if (!specialty || specialty.length > 120) {
       throw new RequestError(400, 'Enter a specialty up to 120 characters.');
     }
-    const temporaryPassword = createTemporaryPassword();
+    const temporaryPassword = createTemporaryPassword(8);
     const { data: created, error: createError } = await supabase.auth.admin.createUser({
       email,
       password: temporaryPassword,

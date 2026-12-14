@@ -11,6 +11,8 @@ import ThemeModeToggle from '../components/ThemeModeToggle';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { radius, spacing } from '../theme/theme';
+import { validatePassword, validatePhone } from '../lib/security';
+import { isClinicTeamRole } from '../lib/roles';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -80,6 +82,7 @@ export default function ProfileScreen() {
     if (!form.email.trim()) nextErrors.email = 'Email is required';
     else if (!/\S+@\S+\.\S+/.test(form.email)) nextErrors.email = 'Enter a valid email';
     if (!form.phone.trim()) nextErrors.phone = 'Phone number is required';
+    else if (!validatePhone(form.phone)) nextErrors.phone = 'Enter a valid Philippine mobile number';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
@@ -102,7 +105,7 @@ export default function ProfileScreen() {
     const nextErrors = {};
     if (!passwords.current) nextErrors.current = 'Enter your current password';
     if (!passwords.next) nextErrors.next = 'Enter a new password';
-    else if (passwords.next.length < 6) nextErrors.next = 'Use at least 6 characters';
+    else if (validatePassword(passwords.next)) nextErrors.next = validatePassword(passwords.next);
     if (passwords.confirm !== passwords.next) nextErrors.confirm = 'Passwords do not match';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
@@ -158,8 +161,8 @@ export default function ProfileScreen() {
             <Text style={styles.subtitle}>
               {user?.role === 'admin'
                 ? 'Administrator account'
-                : user?.role === 'doctor'
-                  ? 'Doctor account'
+                : isClinicTeamRole(user?.role)
+                  ? (user?.role === 'staff' ? 'Clinic staff account' : 'Doctor account')
                   : 'Patient account'} · Manage your details.
             </Text>
           </View>
@@ -177,7 +180,7 @@ export default function ProfileScreen() {
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Change password</Text>
           <InputField label="Current password" icon="lock-closed-outline" isPassword value={passwords.current} onChangeText={updatePasswordField('current')} error={errors.current} />
-          <InputField label="New password" icon="lock-closed-outline" isPassword value={passwords.next} onChangeText={updatePasswordField('next')} error={errors.next} />
+          <InputField label="New password" icon="lock-closed-outline" placeholder="At least 8 characters with a letter and number" isPassword value={passwords.next} onChangeText={updatePasswordField('next')} error={errors.next} />
           <InputField label="Confirm new password" icon="lock-closed-outline" isPassword value={passwords.confirm} onChangeText={updatePasswordField('confirm')} error={errors.confirm} />
           <AppButton title="Update password" variant="outline" onPress={savePassword} />
         </View>

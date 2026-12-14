@@ -1,19 +1,24 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import { useRouter } from 'expo-router';
 import AppButton from './AppButton';
 import { useAuth } from '../context/AuthContext';
 
 export default function LogoutButton({ style }) {
-  const router = useRouter();
   const { logout } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const logoutInProgress = useRef(false);
 
   const handleLogout = async () => {
+    if (logoutInProgress.current) return;
+    logoutInProgress.current = true;
+    setLoading(true);
     try {
       await logout();
-      router.replace('/login');
     } catch (error) {
       Alert.alert('Unable to log out', error.message || 'Please try again.');
+      setLoading(false);
+    } finally {
+      logoutInProgress.current = false;
     }
   };
 
@@ -22,6 +27,7 @@ export default function LogoutButton({ style }) {
       title="Log out"
       variant="outline"
       onPress={handleLogout}
+      loading={loading}
       style={style}
     />
   );

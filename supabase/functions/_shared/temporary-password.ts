@@ -18,7 +18,7 @@ function randomCharacter(characters: string): string {
   return characters[randomIndex(characters.length)];
 }
 
-export function createTemporaryPassword(length = 35): string {
+export function createTemporaryPassword(length = 8): string {
   if (!Number.isInteger(length) || length < 6 || length > 128) {
     throw new RangeError('Temporary password length must be between 6 and 128 characters.');
   }

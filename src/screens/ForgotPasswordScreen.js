@@ -25,6 +25,10 @@ export default function ForgotPasswordScreen() {
       setError('Email is required.');
       return;
     }
+    if (!/\S+@\S+\.\S+/.test(email.trim())) {
+      setError('Enter a valid email address.');
+      return;
+    }
     setError('');
     setLoading(true);
     try {

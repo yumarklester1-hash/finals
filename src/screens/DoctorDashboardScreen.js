@@ -21,6 +21,7 @@ import ThemeModeToggle from '../components/ThemeModeToggle';
 import { useAuth } from '../context/AuthContext';
 import { useAppointments } from '../context/AppointmentContext';
 import { useTheme } from '../context/ThemeContext';
+import { dashboardRouteForRole, isClinicTeamRole } from '../lib/roles';
 import { radius, spacing } from '../theme/theme';
 
 const filters = ['all', 'pending', 'confirmed', 'completed', 'cancelled'];
@@ -33,6 +34,7 @@ export default function DoctorDashboardScreen() {
   const styles = createStyles(colors, typography);
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [showAllAppointments, setShowAllAppointments] = useState(false);
   const doctorAppointments = appointments
     .filter((item) => item.doctorId === user?.id)
     .map((item) => {
@@ -50,7 +52,7 @@ export default function DoctorDashboardScreen() {
 
   useEffect(() => {
     if (!user) router.replace('/login');
-    else if (user.role !== 'doctor') router.replace('/home');
+    else if (!isClinicTeamRole(user.role)) router.replace(dashboardRouteForRole(user.role));
   }, [router, user?.role]);
 
   const visibleAppointments = useMemo(() => {
@@ -68,7 +70,7 @@ export default function DoctorDashboardScreen() {
     });
   }, [doctorAppointments, search, statusFilter]);
 
-  if (!user || user.role !== 'doctor') return null;
+  if (!user || !isClinicTeamRole(user.role)) return null;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -77,7 +79,7 @@ export default function DoctorDashboardScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <FlatList
-        data={visibleAppointments}
+        data={showAllAppointments ? visibleAppointments : visibleAppointments.slice(0, 10)}
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
@@ -94,7 +96,9 @@ export default function DoctorDashboardScreen() {
           <View>
             <View style={styles.topRow}>
               <View style={styles.greeting}>
-                <Text style={styles.eyebrow}>DOCTOR WORKSPACE</Text>
+                <Text style={styles.eyebrow}>
+                  {user.role === 'staff' ? 'CLINIC STAFF WORKSPACE' : 'DOCTOR WORKSPACE'}
+                </Text>
                 <Text style={styles.title}>Appointments</Text>
                 <Text style={styles.subtitle}>Welcome, {user.name}</Text>
               </View>
@@ -122,7 +126,10 @@ export default function DoctorDashboardScreen() {
               <Ionicons name="search-outline" size={19} color={colors.placeholder} />
               <TextInput
                 value={search}
-                onChangeText={setSearch}
+                onChangeText={(value) => {
+                  setSearch(value);
+                  setShowAllAppointments(false);
+                }}
                 placeholder="Search patient, service, or date"
                 placeholderTextColor={colors.placeholder}
                 style={styles.searchInput}
@@ -134,7 +141,10 @@ export default function DoctorDashboardScreen() {
                 <TouchableOpacity
                   key={filter}
                   style={[styles.filterChip, statusFilter === filter && styles.filterChipSelected]}
-                  onPress={() => setStatusFilter(filter)}
+                  onPress={() => {
+                    setStatusFilter(filter);
+                    setShowAllAppointments(false);
+                  }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: statusFilter === filter }}
                 >
@@ -187,6 +197,25 @@ export default function DoctorDashboardScreen() {
         }
         ListFooterComponent={(
           <View>
+            {visibleAppointments.length > 10 ? (
+              <TouchableOpacity
+                style={styles.showMoreButton}
+                onPress={() => setShowAllAppointments((shown) => !shown)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showAllAppointments }}
+              >
+                <Text style={styles.showMoreText}>
+                  {showAllAppointments
+                    ? 'Show fewer appointments'
+                    : `Show all ${visibleAppointments.length} appointments`}
+                </Text>
+                <Ionicons
+                  name={showAllAppointments ? 'chevron-up' : 'chevron-down'}
+                  size={18}
+                  color={colors.primary}
+                />
+              </TouchableOpacity>
+            ) : null}
             <ThemeModeToggle />
             <LogoutButton style={styles.logoutButton} />
           </View>
@@ -233,6 +262,8 @@ function createStyles(colors, typography) {
   filterChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   filterText: { ...typography.caption },
   filterTextSelected: { color: colors.white, fontWeight: '700' },
+  showMoreButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: spacing.md },
+  showMoreText: { ...typography.body, color: colors.primary, fontWeight: '700', marginRight: spacing.xs },
   appointmentCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm },
   patientIcon: { width: 44, height: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryLight },
   patientPhoto: { width: '100%', height: '100%', borderRadius: radius.sm },

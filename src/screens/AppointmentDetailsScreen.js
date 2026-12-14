@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { useAppointments } from '../context/AppointmentContext';
 import { useTheme } from '../context/ThemeContext';
 import { dentalServices } from '../data/dentalServices';
+import { dashboardRouteForRole, isClinicTeamRole } from '../lib/roles';
 import { radius, spacing } from '../theme/theme';
 
 export default function AppointmentDetailsScreen() {
@@ -23,7 +24,7 @@ export default function AppointmentDetailsScreen() {
   const appointment = appointments.find(
     (item) =>
       item.id === appointmentId &&
-      (user?.role === 'doctor'
+      (isClinicTeamRole(user?.role)
         ? item.doctorId === user.id
         : user?.role === 'admin'
           ? true
@@ -32,11 +33,25 @@ export default function AppointmentDetailsScreen() {
   const patient = users.find((item) => item.id === appointment?.patientId);
   const doctor = users.find((item) => item.id === appointment?.doctorId);
   const patientProfilePhoto = patient?.profilePhoto || appointment?.patientProfilePhoto;
-  const appointmentsRoute = user?.role === 'admin'
-    ? '/admin'
-    : user?.role === 'doctor'
-      ? '/doctor'
-      : '/appointments';
+  const isClinicTeam = isClinicTeamRole(user?.role);
+  const isAdmin = user?.role === 'admin';
+  const appointmentsRoute = isAdmin || isClinicTeam
+    ? dashboardRouteForRole(user.role)
+    : '/appointments';
+  const backLabel = isAdmin
+    ? 'Clinic dashboard'
+    : user?.role === 'staff'
+      ? 'Staff dashboard'
+      : isClinicTeam
+        ? 'Doctor dashboard'
+        : 'Appointments';
+  const backButtonTitle = isAdmin
+    ? 'Back to clinic dashboard'
+    : user?.role === 'staff'
+      ? 'Back to staff dashboard'
+      : isClinicTeam
+        ? 'Back to doctor dashboard'
+        : 'Back to appointments';
   const service = appointment && dentalServices.find((item) => item.id === appointment.serviceId);
 
   useEffect(() => {
@@ -79,7 +94,7 @@ export default function AppointmentDetailsScreen() {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.missingState}>
           <Text style={styles.title}>Appointment not found</Text>
-          <AppButton title="Back to appointments" onPress={() => router.replace(appointmentsRoute)} style={styles.button} />
+          <AppButton title={backButtonTitle} onPress={() => router.replace(appointmentsRoute)} style={styles.button} />
         </View>
       </SafeAreaView>
     );
@@ -90,9 +105,7 @@ export default function AppointmentDetailsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={22} color={colors.secondary} />
-          <Text style={styles.backText}>
-            {user?.role === 'admin' ? 'Clinic dashboard' : user?.role === 'doctor' ? 'Dashboard' : 'Appointments'}
-          </Text>
+          <Text style={styles.backText}>{backLabel}</Text>
         </TouchableOpacity>
         <View style={styles.heroIcon}>
           <Ionicons name="calendar" size={34} color={colors.white} />
@@ -104,7 +117,7 @@ export default function AppointmentDetailsScreen() {
           {service ? <DetailRow icon="time-outline" label="Estimated duration" value={service.duration} /> : null}
           <DetailRow icon="calendar-outline" label="Date" value={appointment.date} />
           <DetailRow icon="time-outline" label="Time" value={appointment.time} />
-          {user?.role === 'doctor' || user?.role === 'admin' ? (
+          {isClinicTeam || isAdmin ? (
             <>
               <ProfileSummary
                 name={patient?.name || appointment.patientName || 'Patient'}
@@ -117,7 +130,7 @@ export default function AppointmentDetailsScreen() {
               {patient?.phone || appointment.patientPhone ? (
                 <DetailRow icon="call-outline" label="Patient phone" value={patient?.phone || appointment.patientPhone} />
               ) : null}
-              {user?.role === 'admin' ? (
+              {isAdmin ? (
                 <ProfileSummary
                   name={doctor?.name || appointment.doctorName}
                   caption={doctor?.specialty || 'Dentist profile'}
@@ -132,7 +145,7 @@ export default function AppointmentDetailsScreen() {
           )}
           {appointment.notes ? <DetailRow icon="chatbox-ellipses-outline" label="Notes" value={appointment.notes} /> : null}
         </View>
-        {(user?.role === 'doctor' || user?.role === 'admin') && appointment.status === 'pending' ? (
+        {(isClinicTeam || isAdmin) && appointment.status === 'pending' ? (
           <AppButton
             title="Confirm appointment"
             loading={updating}
@@ -140,7 +153,7 @@ export default function AppointmentDetailsScreen() {
             style={styles.button}
           />
         ) : null}
-        {(user?.role === 'doctor' || user?.role === 'admin') && appointment.status === 'confirmed' ? (
+        {(isClinicTeam || isAdmin) && appointment.status === 'confirmed' ? (
           <AppButton
             title="Mark as completed"
             loading={updating}
@@ -157,7 +170,7 @@ export default function AppointmentDetailsScreen() {
             style={styles.button}
           />
         ) : null}
-        <AppButton title="Back to appointments" variant="outline" onPress={() => router.replace(appointmentsRoute)} style={styles.button} />
+        <AppButton title={backButtonTitle} variant="outline" onPress={() => router.replace(appointmentsRoute)} style={styles.button} />
       </ScrollView>
     </SafeAreaView>
   );

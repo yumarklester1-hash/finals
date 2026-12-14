@@ -84,11 +84,11 @@ Deno.serve(async (request) => {
       .eq('id', doctorId)
       .single();
     if (doctorError) throw new RequestError(404, 'The doctor account could not be found.');
-    if (doctor.role !== 'doctor') {
+    if (doctor.role !== 'doctor' && doctor.role !== 'staff') {
       throw new RequestError(400, 'Passwords can only be reset for doctor accounts.');
     }
 
-    const temporaryPassword = createTemporaryPassword(6);
+    const temporaryPassword = createTemporaryPassword(8);
     const { error: passwordError } = await supabase.auth.admin.updateUserById(doctorId, {
       password: temporaryPassword,
     });

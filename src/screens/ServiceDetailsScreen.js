@@ -68,6 +68,14 @@ export default function ServiceDetailsScreen() {
             </View>
           </View>
         </View>
+        <AppButton
+          title="Book this service"
+          onPress={() => router.push({
+            pathname: '/appointment-new',
+            params: { serviceId: service.id },
+          })}
+          style={styles.button}
+        />
         <AppButton title="Back to dental services" variant="outline" onPress={goBack} style={styles.button} />
       </View>
     </SafeAreaView>

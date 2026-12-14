@@ -65,8 +65,10 @@ function AppNavigator() {
       <Stack.Screen name="forgot-password" options={{ title: 'Reset password' }} />
       <Stack.Screen name="reset-password" options={{ title: 'Choose a new password' }} />
       <Stack.Screen name="home" options={{ title: 'Patient home' }} />
+      <Stack.Screen name="dentists" options={{ title: 'Find a dentist' }} />
       <Stack.Screen name="doctor" options={{ title: 'Doctor dashboard' }} />
       <Stack.Screen name="admin" options={{ title: 'Admin dashboard' }} />
+      <Stack.Screen name="security" options={{ title: 'Security center' }} />
       <Stack.Screen name="profile" options={{ title: 'Profile' }} />
       <Stack.Screen name="appointments" options={{ title: 'Appointments' }} />
       <Stack.Screen name="appointment-new" options={{ title: 'New appointment' }} />

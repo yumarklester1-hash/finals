@@ -1,0 +1,2 @@
+[functions.report-login-lockout]
+verify_jwt = false

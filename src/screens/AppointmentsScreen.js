@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { useAppointments } from '../context/AppointmentContext';
 import { useTheme } from '../context/ThemeContext';
 import { dentalServices } from '../data/dentalServices';
+import { dashboardRouteForRole } from '../lib/roles';
 import { radius, spacing } from '../theme/theme';
 
 export default function AppointmentsScreen() {
@@ -19,6 +20,7 @@ export default function AppointmentsScreen() {
   const { appointments, refreshing, retry } = useAppointments();
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [showAllAppointments, setShowAllAppointments] = useState(false);
   const patientAppointments = appointments.filter((item) => item.patientId === user?.id);
   const filteredAppointments = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -37,7 +39,7 @@ export default function AppointmentsScreen() {
 
   useEffect(() => {
     if (!user) router.replace('/login');
-    else if (user.role !== 'patient') router.replace(user.role === 'admin' ? '/admin' : '/doctor');
+    else if (user.role !== 'patient') router.replace(dashboardRouteForRole(user.role));
   }, [router, user?.role]);
 
   if (user?.role !== 'patient') return null;
@@ -49,7 +51,7 @@ export default function AppointmentsScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <FlatList
-        data={filteredAppointments}
+        data={showAllAppointments ? filteredAppointments : filteredAppointments.slice(0, 10)}
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
@@ -79,7 +81,10 @@ export default function AppointmentsScreen() {
               <Ionicons name="search-outline" size={19} color={colors.placeholder} />
               <TextInput
                 value={search}
-                onChangeText={setSearch}
+                onChangeText={(value) => {
+                  setSearch(value);
+                  setShowAllAppointments(false);
+                }}
                 placeholder="Search service, dentist, or date"
                 placeholderTextColor={colors.placeholder}
                 style={styles.searchInput}
@@ -91,7 +96,10 @@ export default function AppointmentsScreen() {
                 <TouchableOpacity
                   key={filter}
                   style={[styles.filterChip, statusFilter === filter && styles.filterChipSelected]}
-                  onPress={() => setStatusFilter(filter)}
+                  onPress={() => {
+                    setStatusFilter(filter);
+                    setShowAllAppointments(false);
+                  }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: statusFilter === filter }}
                 >
@@ -136,6 +144,25 @@ export default function AppointmentsScreen() {
         }
         ListFooterComponent={
           <View>
+            {filteredAppointments.length > 10 ? (
+              <TouchableOpacity
+                style={styles.showMoreButton}
+                onPress={() => setShowAllAppointments((shown) => !shown)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showAllAppointments }}
+              >
+                <Text style={styles.showMoreText}>
+                  {showAllAppointments
+                    ? 'Show fewer appointments'
+                    : `Show all ${filteredAppointments.length} appointments`}
+                </Text>
+                <Ionicons
+                  name={showAllAppointments ? 'chevron-up' : 'chevron-down'}
+                  size={18}
+                  color={colors.primary}
+                />
+              </TouchableOpacity>
+            ) : null}
             <View style={styles.servicesHeader}>
               <Text style={styles.sectionTitle}>Explore dental services</Text>
               <Text style={styles.sectionSubtitle}>Find the right care for your smile.</Text>
@@ -186,6 +213,8 @@ function createStyles(colors, typography) {
   filterChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   filterText: { ...typography.caption },
   filterTextSelected: { color: colors.white, fontWeight: '700' },
+  showMoreButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: spacing.md },
+  showMoreText: { ...typography.body, color: colors.primary, fontWeight: '700', marginRight: spacing.xs },
   card: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm },
   iconBox: { width: 44, height: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryLight },
   cardText: { flex: 1, marginLeft: spacing.md },

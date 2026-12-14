@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { decode } from 'base64-arraybuffer';
+import * as Linking from 'expo-linking';
 import { supabase, supabaseConfigError } from '../lib/supabase';
 
 const AuthContext = createContext(null);
@@ -147,20 +148,15 @@ export function AuthProvider({ children }) {
     load();
     if (!supabase) return undefined;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) return;
       setTimeout(() => {
-        if (!session?.user) {
-          setUsers([]);
-          setUser(null);
-          setError('');
-          return;
-        }
-        loadProfiles(session.user).catch((profileError) => {
-          setError(profileError.message || 'Unable to load your profile.');
-        });
+        setUsers([]);
+        setUser(null);
+        setError('');
       }, 0);
     });
     return () => subscription.unsubscribe();
-  }, [load, loadProfiles]);
+  }, [load]);
 
   const login = async (email, password) => {
     if (!supabase) throw new Error(supabaseConfigError);
@@ -187,7 +183,7 @@ export function AuthProvider({ children }) {
           name: details.name,
           phone: details.phone,
         },
-        emailRedirectTo: 'dental-app://login',
+        emailRedirectTo: Linking.createURL('login'),
       },
     });
     if (registrationError) {
@@ -220,7 +216,7 @@ export function AuthProvider({ children }) {
       .select('*')
       .single();
     if (updateError) throw updateError;
-    const nextUser = mapProfile(data, user.email);
+    const nextUser = mapProfile(data, nextEmail || user.email);
     nextUser.profilePhoto = user.profilePhoto;
     setUsers((current) => current.map((item) => (item.id === user.id ? nextUser : item)));
     setUser(nextUser);
@@ -328,7 +324,7 @@ export function AuthProvider({ children }) {
     if (!supabase) throw new Error(supabaseConfigError);
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(
       email.trim().toLowerCase(),
-      { redirectTo: 'dental-app://reset-password' },
+      { redirectTo: Linking.createURL('reset-password') },
     );
     if (resetError) throw resetError;
   };

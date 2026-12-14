@@ -23,6 +23,7 @@ import ThemeModeToggle from '../components/ThemeModeToggle';
 import { useAppointments } from '../context/AppointmentContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { dashboardRouteForRole } from '../lib/roles';
 import { radius, spacing } from '../theme/theme';
 
 const filters = ['all', 'pending', 'confirmed', 'completed', 'cancelled'];
@@ -43,6 +44,7 @@ export default function AdminDashboardScreen() {
   const [section, setSection] = useState('appointments');
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [showAllAppointments, setShowAllAppointments] = useState(false);
   const [selectedProfile, setSelectedProfile] = useState(null);
   const [specialty, setSpecialty] = useState('');
   const [saving, setSaving] = useState(false);
@@ -82,7 +84,7 @@ export default function AdminDashboardScreen() {
 
   useEffect(() => {
     if (!user) router.replace('/login');
-    else if (user.role !== 'admin') router.replace(user.role === 'doctor' ? '/doctor' : '/home');
+    else if (user.role !== 'admin') router.replace(dashboardRouteForRole(user.role));
   }, [router, user?.id, user?.role]);
 
   const openProfile = (profile) => {
@@ -281,6 +283,13 @@ export default function AdminDashboardScreen() {
           <SummaryCard label="Dentists" value={doctors.length} colors={colors} typography={typography} />
         </View>
 
+        <AppButton
+          title="Open Security Center"
+          variant="outline"
+          onPress={() => router.push('/security')}
+          style={styles.securityButton}
+        />
+
         <View style={styles.tabs}>
           {[
             { key: 'appointments', label: 'Appointments' },
@@ -306,7 +315,10 @@ export default function AdminDashboardScreen() {
               <Ionicons name="search-outline" size={19} color={colors.placeholder} />
               <TextInput
                 value={search}
-                onChangeText={setSearch}
+                onChangeText={(value) => {
+                  setSearch(value);
+                  setShowAllAppointments(false);
+                }}
                 placeholder="Search patient, dentist, or date"
                 placeholderTextColor={colors.placeholder}
                 style={styles.searchInput}
@@ -322,7 +334,10 @@ export default function AdminDashboardScreen() {
                 <TouchableOpacity
                   key={filter}
                   style={[styles.filterChip, statusFilter === filter && styles.filterChipSelected]}
-                  onPress={() => setStatusFilter(filter)}
+                  onPress={() => {
+                    setStatusFilter(filter);
+                    setShowAllAppointments(false);
+                  }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: statusFilter === filter }}
                 >
@@ -332,7 +347,12 @@ export default function AdminDashboardScreen() {
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            {visibleAppointments.length ? visibleAppointments.map((item) => (
+            {visibleAppointments.length ? (
+              <>
+                {(showAllAppointments
+                  ? visibleAppointments
+                  : visibleAppointments.slice(0, 10)
+                ).map((item) => (
               <TouchableOpacity
                 key={item.id}
                 style={styles.appointmentCard}
@@ -350,8 +370,33 @@ export default function AdminDashboardScreen() {
                   <Ionicons name="chevron-forward" size={18} color={colors.placeholder} />
                 </View>
               </TouchableOpacity>
-            )) : (
-              <Text style={styles.emptyText}>No appointments match this search.</Text>
+                ))}
+                {visibleAppointments.length > 10 ? (
+                  <TouchableOpacity
+                    style={styles.showMoreButton}
+                    onPress={() => setShowAllAppointments((shown) => !shown)}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: showAllAppointments }}
+                  >
+                    <Text style={styles.showMoreText}>
+                      {showAllAppointments
+                        ? 'Show fewer appointments'
+                        : `Show all ${visibleAppointments.length} appointments`}
+                    </Text>
+                    <Ionicons
+                      name={showAllAppointments ? 'chevron-up' : 'chevron-down'}
+                      size={18}
+                      color={colors.primary}
+                    />
+                  </TouchableOpacity>
+                ) : null}
+              </>
+            ) : (
+              <Text style={styles.emptyText}>
+                {appointments.length
+                  ? 'No appointments match this search or status.'
+                  : 'No appointments have been booked yet.'}
+              </Text>
             )}
           </>
         ) : (
@@ -460,7 +505,7 @@ export default function AdminDashboardScreen() {
             {resetPasswordResult ? (
               <View>
                 <Text style={styles.helperText}>
-                  The old password no longer works. Share this six-character temporary password privately; the doctor can change it from Profile.
+                  The old password no longer works. Share this eight-character temporary password privately; the doctor can change it from Profile.
                 </Text>
                 <Text style={styles.credentialLabel}>Email</Text>
                 <Text selectable style={styles.credentialValue}>{resetPasswordResult.email}</Text>
@@ -669,6 +714,9 @@ function createStyles(colors, typography) {
     personDetail: { ...typography.caption, marginTop: spacing.xs },
     addLabel: { ...typography.caption, color: colors.primary, fontWeight: '700' },
     createDoctorButton: { marginBottom: spacing.md },
+    securityButton: { marginTop: spacing.lg },
+    showMoreButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: spacing.md },
+    showMoreText: { ...typography.body, color: colors.primary, fontWeight: '700', marginRight: spacing.xs },
     logout: { marginTop: spacing.lg },
     modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: spacing.lg },
     modalCard: { backgroundColor: colors.background, borderRadius: radius.lg, padding: spacing.lg },

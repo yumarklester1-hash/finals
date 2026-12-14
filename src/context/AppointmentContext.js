@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { supabase, supabaseConfigError } from '../lib/supabase';
+import { recordAppointmentAudit } from '../lib/security';
 
 const AppointmentContext = createContext(null);
 const allowedTransitions = {
@@ -115,6 +116,10 @@ export function AppointmentProvider({ children }) {
       }
       throw insertError;
     }
+    await recordAppointmentAudit('create_appointment', data.id, {
+      service_id: details.serviceId,
+      doctor_id: details.doctorId,
+    });
     const appointment = mapAppointment(data);
     setAppointments((current) => [
       appointment,
@@ -141,6 +146,7 @@ export function AppointmentProvider({ children }) {
       .select('*')
       .single();
     if (updateError) throw updateError;
+    await recordAppointmentAudit('update_appointment', id, updates);
     const appointment = mapAppointment(data);
     setAppointments((current) => current.map((item) => (item.id === id ? appointment : item)));
     return appointment;

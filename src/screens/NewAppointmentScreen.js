@@ -12,23 +12,29 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import AppButton from '../components/AppButton';
 import InputField from '../components/InputField';
 import { useAuth } from '../context/AuthContext';
 import { useAppointments } from '../context/AppointmentContext';
 import { useTheme } from '../context/ThemeContext';
 import { dentalServices } from '../data/dentalServices';
+import { dashboardRouteForRole } from '../lib/roles';
 import { spacing } from '../theme/theme';
 
 export default function NewAppointmentScreen() {
   const router = useRouter();
+  const { doctorId: doctorIdParam, serviceId: serviceIdParam } = useLocalSearchParams();
   const { user, doctors } = useAuth();
   const { appointments, addAppointment } = useAppointments();
   const { colors, typography } = useTheme();
   const styles = createStyles(colors, typography);
-  const [doctorId, setDoctorId] = useState('');
-  const [serviceId, setServiceId] = useState('');
+  const [doctorId, setDoctorId] = useState(
+    typeof doctorIdParam === 'string' ? doctorIdParam : '',
+  );
+  const [serviceId, setServiceId] = useState(
+    typeof serviceIdParam === 'string' ? serviceIdParam : '',
+  );
   const [date, setDate] = useState(null);
   const [time, setTime] = useState('');
   const [notes, setNotes] = useState('');
@@ -41,8 +47,16 @@ export default function NewAppointmentScreen() {
   });
 
   useEffect(() => {
+    setDoctorId(typeof doctorIdParam === 'string' ? doctorIdParam : '');
+  }, [doctorIdParam]);
+
+  useEffect(() => {
+    setServiceId(typeof serviceIdParam === 'string' ? serviceIdParam : '');
+  }, [serviceIdParam]);
+
+  useEffect(() => {
     if (!user) router.replace('/login');
-    else if (user.role !== 'patient') router.replace(user.role === 'admin' ? '/admin' : '/doctor');
+    else if (user.role !== 'patient') router.replace(dashboardRouteForRole(user.role));
   }, [router, user?.role]);
 
   const today = new Date();
@@ -202,7 +216,7 @@ export default function NewAppointmentScreen() {
             </View>
           ) : (
             <Text style={styles.emptyDoctors}>
-              No dentists are available in this local demo.
+              No dentists are available right now.
             </Text>
           )}
 

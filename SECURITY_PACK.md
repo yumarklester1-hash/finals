@@ -119,14 +119,11 @@ Before recording or presenting:
 - Treat health information as sensitive personal information and apply heightened access, retention, and disclosure safeguards.
 - Designate a Data Protection Officer (DPO), publish the DPO contact, and maintain required privacy documentation and registrations.
 - Treat the clinic as the personal information controller and Supabase as a personal information processor when it processes data on the clinic's behalf; document applicable processor and cross-border safeguards.
-- If a breach meets the applicable notification criteria, notify the National Privacy Commission and affected data subjects within 72 hours, as required by the applicable rules.
 - Complete a Privacy Impact Assessment before a real-data deployment. The clinic/DPO must set retention periods; the app does not automatically purge records.
 - Provide an actual privacy notice and explicit health-data consent before collecting real patient data; the current registration checkbox is not a substitute for that review.
-- Patients must contact the DPO for access or erasure requests; the app has no request-submission workflow. Re-apply approved erasure requests after restoring a backup.
-- Use role-based access and privacy by design; provide an approved notice and specific health-data consent before collecting real data.
-- Route access, correction, and erasure requests through the DPO; re-apply approved erasures after restore and control retained backup copies.
-- Set documented retention periods for live records, audit data, and backups; the app does not automatically purge them.
-- Follow applicable breach response and notification deadlines, and retain records only for documented legal/operational purposes.
+- Route access, correction, and erasure requests through the DPO; the app has no request-submission workflow. Re-apply approved erasures after restore and control retained backup copies.
+- If a breach meets the applicable notification criteria, notify the National Privacy Commission and affected data subjects within 72 hours, as required by the applicable rules.
+- Use role-based access and privacy by design; retain records only for documented legal or operational purposes.
 - Apply privacy principles, security safeguards, data-subject rights, transparency, and accountability consistent with the Philippine Data Privacy Act of 2012 (Republic Act No. 10173).
 
 ### 4. Risk assessment

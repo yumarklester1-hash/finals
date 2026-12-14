@@ -159,7 +159,7 @@ Before recording or presenting:
 | 4 | Add audit and security-event tables | Implemented migration |
 | 5 | Add Security Center, AES field encryption, and backup restore | Encrypted appointment notes and admin appointment restore implemented for demonstration; client key is extractable and profiles are not restored |
 | 6 | Enable migrations and configure the demo encryption key | Deployment step |
-| 7 | Test role boundaries and injection payloads | Live Supabase verification pending; see the test record below |
+| 7 | Test role boundaries and injection payloads | Manual demo-environment tests passed on 2026-12-14; see the test record below |
 | 8 | Train clinic staff and document incidents | Operational step |
 
 ### Verification record
@@ -168,11 +168,17 @@ Before recording or presenting:
 |---|---|---|
 | Expo web export | App bundles successfully with configured favicon | Passed after restoring `assets/favicon.png` |
 | Backup/field crypto smoke test | Round-trip succeeds; incorrect passphrase and tampered backup/field are rejected | Passed locally |
-| Patient A reads Patient B appointment | Row-level security denies access | Pending; requires a configured demo Supabase project |
-| Staff opens Security Center | Route redirects and admin-only queries are denied | Pending; requires a configured demo Supabase project |
-| Restore pending, confirmed, completed, and cancelled appointments | All statuses restore with notes still encrypted in `appointments.notes` | Pending; apply the latest migrations and test with disposable records |
-| Restore old pending snapshot after appointment is completed | Admin restore returns the matching row to the snapshot's pending state | Pending; requires a configured demo Supabase project |
-| Restore references a deleted patient/doctor | Restore fails atomically with a foreign-key error | Pending; requires disposable records in a configured demo project |
-| Patient/staff call delete or restore RPC | Both RPCs deny the non-admin caller | Pending; requires a configured demo Supabase project |
-| Modified backup is restored in the app | HMAC verification rejects it before any database write | Local crypto check passed; full app/database integration pending |
-| SQL-injection payload, weak password, and five-failure lockout | Input is safely rejected; lockout event appears for admin | Pending; requires manual app testing with disposable accounts |
+| Patient and admin directly insert, update, or delete `audit_logs` | Direct writes are denied; application audit RPCs still record login, create, update, and delete events | Passed: all direct mutations denied with PostgreSQL `42501`; RPC-created events appeared in Security Center |
+| Patient A reads Patient B appointments | Row-level security denies access; only Patient A's bookings appear in the UI | Passed: RLS simulation returned 0 other-patient rows; UI showed only Patient A's booking |
+| Staff opens Security Center | Navigation hides the option and direct route access is redirected or denied | Passed: option hidden for staff; direct route access redirected or denied |
+| Restore appointments in pending, confirmed, completed, and cancelled states | All statuses restore accurately; notes remain encrypted in Supabase | Passed: 24 appointments restored across all four statuses; `appointments.notes` remained `dental-aes:v1:...` ciphertext and an audit entry was logged |
+| Restore a pending snapshot over a completed appointment | Admin restore reinstates the snapshot's pending status | Passed: `admin_restore_appointments` returned `restored=1`; resulting status was `pending` |
+| Patient or admin directly changes completed to pending | Normal status-transition validation blocks the invalid transition | Passed: patient received `Patients may only cancel pending or confirmed appointments`; admin received `Invalid appointment status transition`; status remained unchanged |
+| Patient sets `app.restore_appointments = 'on'` and changes completed to pending | Restore-specific bypass remains unavailable to non-admin callers | Passed: `validate_appointment_update` rejected the update; status remained `completed` |
+| Patient calls appointment delete or restore RPCs directly | Admin-only authorization denies both calls | Passed: delete and restore returned their administrator-only authorization errors |
+| Restore references a deleted/non-existent patient or doctor | Foreign-key failure rolls back the entire restore | Passed: rejected by `appointments_patient_id_fkey`; no partial restore |
+| Restore malformed appointment data or an invalid status | Validation fails before any partial write | Passed: rejected by `appointments_status_check` and invalid UUID parsing |
+| Restore a tampered `.enc` file through the app | HMAC verification rejects it before any database write | Passed: app reported `Backup passphrase is incorrect or the file has been modified.` |
+| Enter SQL injection payloads in login and appointment notes | Login validation rejects invalid input; notes are treated as literal text | Passed: login returned `Enter a valid email`; notes were stored/displayed literally without query execution |
+| Register with a weak password | Password policy rejects it with a clear message | Passed: Sign Up blocked `password` with `Include at least one number` |
+| Trigger five failed logins | Account is temporarily locked and a `login_lockout` alert appears in Security Center | Passed: app reported a lock after five failures and logged a `HIGH` `login_lockout` event |

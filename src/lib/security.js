@@ -7,6 +7,7 @@ const LOCKOUT_KEY = 'dental-app-login-lockout';
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 const FIELD_ENCRYPTION_PREFIX = 'dental-aes:v1';
+const BACKUP_ENCRYPTION_PREFIX = 'dental-app-backup:v2';
 
 function getDemoFieldKeys() {
   const secret = process.env.EXPO_PUBLIC_DEMO_FIELD_ENCRYPTION_KEY;
@@ -131,24 +132,48 @@ export async function recordAppointmentAudit(action, appointmentId, details) {
 export async function aesEncryptJson(value, passphrase) {
   const ivBytes = await Crypto.getRandomBytesAsync(16);
   const iv = CryptoJS.lib.WordArray.create(Array.from(ivBytes));
-  const key = CryptoJS.SHA256(passphrase);
-  const encrypted = CryptoJS.AES.encrypt(JSON.stringify(value), key, {
+  const encryptionKey = CryptoJS.SHA256(`backup-encryption:${passphrase}`);
+  const authenticationKey = CryptoJS.SHA256(`backup-authentication:${passphrase}`);
+  const encrypted = CryptoJS.AES.encrypt(JSON.stringify(value), encryptionKey, {
     iv,
     mode: CryptoJS.mode.CBC,
     padding: CryptoJS.pad.Pkcs7,
   });
-  return `${CryptoJS.enc.Base64.stringify(iv)}:${encrypted.ciphertext.toString(CryptoJS.enc.Base64)}`;
+  const ivBase64 = CryptoJS.enc.Base64.stringify(iv);
+  const ciphertext = encrypted.ciphertext.toString(CryptoJS.enc.Base64);
+  const authenticatedPayload = `${BACKUP_ENCRYPTION_PREFIX}:${ivBase64}:${ciphertext}`;
+  const tag = CryptoJS.HmacSHA256(authenticatedPayload, authenticationKey)
+    .toString(CryptoJS.enc.Base64);
+  return `${authenticatedPayload}:${tag}`;
 }
 
 export function aesDecryptJson(payload, passphrase) {
-  const [ivBase64, ciphertextBase64] = payload.split(':');
-  if (!ivBase64 || !ciphertextBase64) throw new Error('Invalid encrypted backup.');
+  const [prefix, version, ivBase64, ciphertextBase64, tag, ...extra] = payload.split(':');
+  if (
+    prefix !== 'dental-app-backup'
+    || version !== 'v2'
+    || !ivBase64
+    || !ciphertextBase64
+    || !tag
+    || extra.length
+  ) {
+    throw new Error('Unsupported or unauthenticated backup. Create a new backup with the current app.');
+  }
+
+  const encryptionKey = CryptoJS.SHA256(`backup-encryption:${passphrase}`);
+  const authenticationKey = CryptoJS.SHA256(`backup-authentication:${passphrase}`);
+  const authenticatedPayload = `${BACKUP_ENCRYPTION_PREFIX}:${ivBase64}:${ciphertextBase64}`;
+  const expectedTag = CryptoJS.HmacSHA256(authenticatedPayload, authenticationKey)
+    .toString(CryptoJS.enc.Base64);
+  if (tag !== expectedTag) {
+    throw new Error('Backup passphrase is incorrect or the file has been modified.');
+  }
+
   const iv = CryptoJS.enc.Base64.parse(ivBase64);
   const ciphertext = CryptoJS.enc.Base64.parse(ciphertextBase64);
-  const key = CryptoJS.SHA256(passphrase);
   const decrypted = CryptoJS.AES.decrypt(
     { ciphertext },
-    key,
+    encryptionKey,
     { iv, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 },
   );
   const text = decrypted.toString(CryptoJS.enc.Utf8);

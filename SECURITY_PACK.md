@@ -31,14 +31,16 @@ Before recording or presenting:
 ### 1. Secure login
 - Supabase Auth stores passwords using its server-side salted password hashing and handles password verification.
 - The app never stores plaintext passwords.
-- Authentication tokens are stored through Supabase's authenticated AsyncStorage session.
+- Supabase sessions persist in AsyncStorage; this app does not encrypt that local storage. Use a platform secure-storage adapter before handling real patient data.
 - Password recovery is implemented with a one-time recovery link and session. Email delivery and the generated callback URL must be configured in Supabase Auth; verify this flow in both Expo Go and the installed app before treating it as operational.
 
 ### 2. Password rules and lockout
 - Registration, profile password changes, and recovery require at least 8 characters, one letter, and one number.
 - Temporary doctor-account passwords are randomly generated with eight characters and mixed character classes.
+- The app shows the temporary password once to the administrator but does not force a password change at first sign-in; the administrator must instruct the doctor to change it immediately.
 - Five failed sign-ins for the same email trigger a 15-minute lockout stored on that device; this is not a server-enforced authentication lock.
 - A security event is recorded when server-supported reporting is available.
+- For production, configure Supabase Auth rate limits and CAPTCHA in addition to the client-side control.
 
 ### 3. Roles
 - `patient`: register, book appointments, view owned appointments, and manage their profile.
@@ -53,25 +55,27 @@ Before recording or presenting:
 
 ### 5. Intrusion alert
 - The app enforces a device-local lockout after five failed attempts and submits a client-reported event through a public Supabase Edge Function.
+- Supabase Auth rate limits and CAPTCHA are the required production-side protections; they are not configured by this app.
 - The function uses a server-only service key, stores a keyed hash of the source address for throttling, and limits stored reports to 20 per source per hour.
 - The administrator Security Center displays accepted lockout events; raw source addresses and submitted emails are not stored.
 - A report is an alert for investigation, not proof: the server cannot independently verify failed password attempts handled by Supabase Auth.
 - Apply the security migrations and deploy `report-login-lockout` before relying on alerts.
 
 ### 6. Encryption
-- Exported clinic backups use AES-CBC with PKCS7 padding.
-- Each backup uses a random 128-bit IV and a SHA-256-derived key.
+- Exported clinic backups use AES-CBC with PKCS7 padding and a random 128-bit IV. Separate SHA-256-derived keys encrypt and authenticate the payload with HMAC-SHA256; verification and restore reject a modified file or wrong passphrase before using its contents.
 - The current passphrase derivation is a basic project implementation, not a production-grade password-based key derivation function; strengthen it before production use.
 - The backup passphrase is not stored in the app or database.
 - Appointment `notes` are encrypted before being written to Supabase, using AES-CBC with a random IV and an HMAC integrity tag. Existing plaintext notes remain readable for backwards compatibility.
+- The client-side field key protects notes from someone who has only a database dump, provided the app bundle is not also exposed. It does not protect against someone who can inspect the app bundle or use an authorized client.
 - `EXPO_PUBLIC_DEMO_FIELD_ENCRYPTION_KEY` is bundled in every client build so clients can decrypt the field. Anyone who extracts the app can recover this demo key; use server-side key management for production or real health data.
 - Supabase HTTPS/TLS protects data in transit; hosted Postgres provides storage protection.
 
 ### 7. Backup and restore
 - The Admin Security Center exports profile records and appointments as an encrypted file; profile image files and security/audit logs are not included.
-- The app computes a SHA-256 checksum and submits backup metadata to Supabase.
-- **Verify encrypted backup** checks the passphrase and supported format, then displays profile and appointment counts without changing app data.
+- The app computes a SHA-256 checksum and submits backup metadata to Supabase; the backup itself is authenticated with HMAC-SHA256.
+- **Verify encrypted backup** checks the HMAC, passphrase, and supported format, then displays profile and appointment counts without changing app data.
 - **Restore appointments from backup** upserts appointment records by ID through an admin-only database function and writes an audit event. It does not restore profiles, profile images, security events, or audit logs.
+- Only authenticated version-2 backups created by the current app can be verified/restored. Re-create older backups before using this flow.
 - The export is a demo convenience, not a substitute for Supabase/Postgres backups and point-in-time recovery.
 
 ### 8. Input validation and SQL injection
@@ -89,7 +93,7 @@ Before recording or presenting:
 | Patient and staff profiles | Personal/confidential | Integrity, limited access |
 | Appointment records | Confidential | Access control, auditability |
 | Login credentials | Highly sensitive | Hashing, lockout, recovery |
-| Profile photos | Sensitive | Private storage and signed access |
+| Profile photos | Sensitive | Private storage, row-level authorization, and one-hour signed URLs |
 | Audit/security logs | Restricted | Tamper detection and admin read-only |
 | Backup files | Highly sensitive | AES encryption and passphrase protection |
 | Supabase service role key | Secret | Server/CI only, never client-side |
@@ -104,7 +108,7 @@ Before recording or presenting:
 | Account takeover | Stolen password/link | Email recovery, HTTPS, password updates |
 | Data leakage | Misconfigured storage or API | Private buckets and JWT/RLS |
 | Insider misuse | Excessive privileges | Separate admin/staff/patient roles |
-| Backup disclosure | Unencrypted exports or weak passphrases | AES export, passphrase protection, and checksum |
+| Backup disclosure or tampering | Stolen file, weak passphrase, or modified ciphertext | AES export, passphrase, and HMAC-SHA256 verification |
 
 ### 3. Security policy and RA 10173
 
@@ -113,6 +117,9 @@ Before recording or presenting:
 - Designate a Data Protection Officer (DPO), publish the DPO contact, and maintain required privacy documentation and registrations.
 - Treat the clinic as the personal information controller and Supabase as a personal information processor when it processes data on the clinic's behalf; document applicable processor and cross-border safeguards.
 - If a breach meets the applicable notification criteria, notify the National Privacy Commission and affected data subjects within 72 hours, as required by the applicable rules.
+- Complete a Privacy Impact Assessment before a real-data deployment. The clinic/DPO must set retention periods; the app does not automatically purge records.
+- Provide an actual privacy notice and explicit health-data consent before collecting real patient data; the current registration checkbox is not a substitute for that review.
+- Patients must contact the DPO for access or erasure requests; the app has no request-submission workflow. Re-apply approved erasure requests after restoring a backup.
 - Restrict personal data to authorized roles.
 - Obtain appropriate consent for collection and display of profile and appointment data.
 - Support accuracy, correction, and authorized deletion.
@@ -125,16 +132,18 @@ Before recording or presenting:
 
 | Risk | Likelihood | Impact | Rating | Treatment |
 |---|---|---|---|---|
-| Admin account compromise | Medium | Critical | High | MFA through hosted identity controls if enabled, least privilege, audit review |
+| Admin account compromise | Medium | Critical | High | Require Supabase MFA and server-side AAL2 enforcement before production; neither is currently enforced by this app |
 | Patient appointment alteration | Medium | High | High | RLS, transition checks, status audit log |
 | Supabase misconfiguration | Low-Medium | Critical | High | Environment review, migration review, key separation |
 | Lost or stolen backup | Low-Medium | High | High | Encrypted export, strong passphrase, restricted sharing |
+| Mistaken or malicious appointment deletion/restore | Medium | High | High | Confirmation, atomic audit logging, least privilege, and re-apply approved erasure requests after restore |
+| Extraction of bundled field key | High | High | High | Demo data only; move key handling server-side before real patient data |
 | Lockout bypass by clearing app data | Medium | Medium | Medium | Document device-local limitation; rely on hosted authentication protections for production |
 
 ### 5. Incident response and contingency
 
 1. Detect: review security-events and audit logs.
-2. Contain: lock/disable account, rotate credentials, revoke Supabase sessions.
+2. Contain: disable/ban the account in Supabase Dashboard → Authentication → Users, rotate credentials, and revoke Supabase sessions.
 3. Eradicate: remove unauthorized role/data changes and patch the cause.
 4. Recover: restore appointments from a verified encrypted app backup; recover profiles and other data through Supabase/PITR or the approved account-provisioning process.
 5. Notify: inform clinic management and affected users when required.
@@ -151,5 +160,16 @@ Before recording or presenting:
 | 4 | Add audit and security-event tables | Implemented migration |
 | 5 | Add Security Center, AES field encryption, and backup restore | Encrypted appointment notes and admin appointment restore implemented for demonstration; client key is extractable and profiles are not restored |
 | 6 | Enable migrations and configure the demo encryption key | Deployment step |
-| 7 | Test role boundaries and injection payloads | Required verification |
+| 7 | Test role boundaries and injection payloads | Live Supabase verification pending; see the test record below |
 | 8 | Train clinic staff and document incidents | Operational step |
+
+### Verification record
+
+| Test | Expected result | Result |
+|---|---|---|
+| Expo web export | App bundles successfully | Passed; export warns that `assets/favicon.png` is missing |
+| Backup/field crypto smoke test | Round-trip succeeds; incorrect passphrase and tampered backup/field are rejected | Passed locally |
+| Patient A reads Patient B appointment | Row-level security denies access | Pending; requires a configured demo Supabase project |
+| Staff opens Security Center | Route redirects and admin-only queries are denied | Pending; requires a configured demo Supabase project |
+| Restore pending, confirmed, completed, and cancelled appointments | All statuses restore with notes still encrypted in `appointments.notes` | Pending; apply the latest migrations and test with disposable records |
+| Modified backup is restored in the app | HMAC verification rejects it before any database write | Local crypto check passed; full app/database integration pending |

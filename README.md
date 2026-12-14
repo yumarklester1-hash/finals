@@ -18,9 +18,10 @@ A mobile application developed as a final project for Mobile Programming using R
 6. Run [`supabase/migrations/20261127080000_security_controls.sql`](./supabase/migrations/20261127080000_security_controls.sql) to enable staff roles, audit logs, security events, and backup metadata.
 7. Run [`supabase/migrations/20261127100000_login_lockout_alerts.sql`](./supabase/migrations/20261127100000_login_lockout_alerts.sql) to enable private, rate-limited login-lockout event ingestion.
 8. Run [`supabase/migrations/20261214120000_admin_appointment_restore.sql`](./supabase/migrations/20261214120000_admin_appointment_restore.sql) to enable administrator appointment deletion and audited appointment restore.
-9. In Supabase **Authentication → Providers**, enable email/password sign-in. Email confirmation may remain enabled; new patients will be prompted to confirm before signing in.
-10. In Supabase **Authentication → URL Configuration**, add `dental-app://login` and `dental-app://reset-password` to the allowed redirect URLs for email confirmation and password resets.
-11. Install the Supabase CLI in the project, sign in, link the project, and deploy the secure server functions:
+9. Run [`supabase/migrations/20261214130000_restore_appointment_statuses.sql`](./supabase/migrations/20261214130000_restore_appointment_statuses.sql) to allow authenticated admins to restore valid appointment states while preserving normal status-transition checks.
+10. In Supabase **Authentication → Providers**, enable email/password sign-in. Email confirmation may remain enabled; new patients will be prompted to confirm before signing in.
+11. In Supabase **Authentication → URL Configuration**, add `dental-app://login` and `dental-app://reset-password` to the allowed redirect URLs for email confirmation and password resets.
+12. Install the Supabase CLI in the project, sign in, link the project, and deploy the secure server functions:
 
    ```sh
    npm install --save-dev supabase
@@ -31,7 +32,7 @@ A mobile application developed as a final project for Mobile Programming using R
    npx supabase functions deploy report-login-lockout
    ```
 
-   The functions use Supabase's server-side `SUPABASE_SERVICE_ROLE_KEY`; never add that key to the app or commit it. The public lockout-report function stores only a keyed source hash for rate limiting and accepts at most 20 reports per source per hour. Administrators can create doctor accounts and reset a selected doctor's password in the app's **Dentists** section. Both actions generate a unique eight-character temporary password shown once to the administrator. Share it privately, and have the doctor change it from their profile after signing in. Existing doctor accounts remain available.
+   The functions use Supabase's server-side `SUPABASE_SERVICE_ROLE_KEY`; never add that key to the app or commit it. The public lockout-report function stores only a keyed source hash for rate limiting and accepts at most 20 reports per source per hour. Administrators can create doctor accounts and reset a selected doctor's password in the app's **Dentists** section. Both actions generate a unique eight-character temporary password shown once to the administrator. The app does not force a password change at first login; have the doctor change it immediately. Existing doctor accounts remain available.
 
    To provision the clinic's first administrator, create a regular account for that person, then run this one-time statement in the Supabase SQL Editor (replace the email):
 
@@ -42,14 +43,16 @@ A mobile application developed as a final project for Mobile Programming using R
    ```
 
    Administrator access is intentionally not self-service: only the initial account needs this one-time database step. After that, clinic staff can review all bookings, change appointment statuses, create doctor accounts, reset doctor passwords, update dentist specialties, and manage dentist profile photos in the app. Patient registration remains available through the normal sign-up flow.
-12. Restart Expo after setting environment variables: `npx expo start -c`.
+13. Restart Expo after setting environment variables: `npx expo start -c`.
 
-For local development, set `EXPO_PUBLIC_DEMO_FIELD_ENCRYPTION_KEY` in `.env.local` to a random value of at least 32 characters. Use the same value in every client build that must read these records. For EAS builds, also define `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `EXPO_PUBLIC_DEMO_FIELD_ENCRYPTION_KEY` in the EAS environment used by the build. The `EXPO_PUBLIC_` key is bundled in the client and is demo-level obfuscation, not a production secret.
+For local development, set `EXPO_PUBLIC_DEMO_FIELD_ENCRYPTION_KEY` in `.env.local` to a random value of at least 32 characters. Use the same value in every client build that must read these records. For EAS builds, also define `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `EXPO_PUBLIC_DEMO_FIELD_ENCRYPTION_KEY` in the EAS environment used by the build. The `EXPO_PUBLIC_` key is bundled in the client and is demo-level obfuscation, not a production secret. Do not include `.env.local` in a source ZIP or Drive submission.
+
+The client-side login lockout is not a production brute-force defense; configure Supabase Auth rate limits and CAPTCHA. Admin MFA and server-side AAL2 enforcement are not implemented in the app; do not use this configuration for real patient data.
 
 The app stores authentication, appointments, and profile photos in Supabase; row-level security limits patients to their own appointments and photos, doctors to appointments and photos for their assigned patients, and administrators to clinic operations. Appointment changes synchronize live between signed-in users; appointment lists can also be refreshed by pulling down. A saved light/dark appearance toggle is available from the dashboard or profile. The existing on-device accounts and appointments are not imported: users need to register again.
 
 ## PIT final demo handoff
 
-For the submission, include this README, the completed Security Pack, source code, and a recorded demo in the group's shared Drive folder. Use the filenames specified by the instructor. Add the actual test-account sign-in details to the submitted README only after creating disposable demo accounts; never use production credentials or patient records. Because the folder is shared with anyone who has the link, rotate or disable the demo passwords after grading.
+For the submission, include this README, the completed Security Pack, source code, and a recorded demo in the group's shared Drive folder. Use the filenames specified by the instructor. Use a throwaway Supabase project with synthetic records and disposable accounts. The folder link exposes any credentials in the README; restrict sharing to the instructor if permitted, and disable/delete demo accounts after grading. Never use production credentials or patient records. Exclude `.env.local` from the ZIP and Drive folder.
 
 Before recording, confirm that all Supabase migrations and Edge Functions above are deployed and that the admin, staff/doctor, and patient demo accounts work. The current lockout is device-local. Appointment notes are AES-encrypted in the database with a demo key bundled in the client; the admin can restore appointments from an encrypted backup, but profiles are not restored. See the readiness checklist in [`SECURITY_PACK.md`](./SECURITY_PACK.md).

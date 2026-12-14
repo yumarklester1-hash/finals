@@ -8,6 +8,8 @@
 5. Tap **Create Account**.
 6. If email confirmation is enabled, open the confirmation email and return to sign in.
 
+The Terms/Privacy checkbox does not itself provide the clinic's approved privacy notice or specific health-data consent. Do not use real patient data until the DPO supplies and approves those materials.
+
 ## 2. Patient sign-in
 1. Enter the registered email and password.
 2. Tap **Log In**.
@@ -60,28 +62,33 @@ Password recovery requires Supabase Auth email delivery to be configured and the
 2. Review all clinic appointments.
 3. Use the trash button beside an appointment to permanently delete it; confirm the prompt. The deletion is recorded in the audit log.
 4. Create doctor accounts and reset doctor passwords.
-5. Update dentist specialties and profile photos.
-6. Open **Security Center** to review audit and intrusion events.
+5. Share temporary doctor passwords privately and have doctors change them immediately; the app does not force a change at first login.
+6. Update dentist specialties and profile photos.
+7. Open **Security Center** to review audit and intrusion events.
 
 ## 10. Encrypted backup
 1. Open Admin Dashboard, then **Open Security Center**.
 2. Enter a passphrase of at least 12 characters.
 3. Tap **Create encrypted backup**.
 4. Save or share the `.enc` file through the device sharing sheet.
-5. Keep the passphrase separate from the backup file. The export contains profile records and appointments, not profile image files or security/audit logs.
+5. Keep the passphrase separate from the backup file. The export contains profile records and appointments, not profile image files or security/audit logs. Version-2 backups include HMAC-SHA256 integrity protection; older backups must be recreated.
 
 ## 11. Verify a backup
 1. Open Security Center.
 2. Enter the original passphrase.
 3. Tap **Verify encrypted backup**.
 4. Select the `.enc` backup.
-5. Confirm that the backup is valid and profile/appointment counts are displayed. Verification does not change app data.
+5. Confirm the HMAC/passphrase check succeeds and profile/appointment counts are displayed. Verification does not change app data.
 
 ## 12. Restore appointments
 1. Open Security Center and enter the passphrase used to create the backup.
 2. Tap **Restore appointments from backup** and select the `.enc` file.
 3. Confirm the restore. Matching appointment IDs are overwritten; missing appointment IDs are inserted.
 4. Check the admin dashboard and Security Center audit log for the restored appointments and restore event.
-5. This app restore does not restore profiles, profile images, security events, or audit logs. Use the Supabase administrator backup/PITR process for production database recovery.
+5. This app restore does not restore profiles, profile images, security events, or audit logs. Re-apply any approved patient erasure requests after restoring. Use the Supabase administrator backup/PITR process for production database recovery.
 
 Appointment notes are encrypted in Supabase using a demo key configured in the app environment. That key is bundled in the client and is not suitable for production data.
+
+## 13. Privacy requests
+
+Patients should contact the clinic's Data Protection Officer for access, correction, or deletion requests. The app does not provide a request-submission workflow; the clinic must publish the DPO's actual contact details and follow its approved privacy process.

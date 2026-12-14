@@ -75,7 +75,7 @@ export default function SecurityScreen() {
     try {
       const backup = {
         format: 'dental-app-security-backup',
-        version: 1,
+        version: 2,
         exportedAt: new Date().toISOString(),
         profiles: users,
         appointments,
@@ -123,7 +123,11 @@ export default function SecurityScreen() {
         encoding: FileSystem.EncodingType.UTF8,
       });
       const backup = aesDecryptJson(payload, passphrase);
-      if (backup.format !== 'dental-app-security-backup' || !Array.isArray(backup.appointments)) {
+      if (
+        backup.format !== 'dental-app-security-backup'
+        || backup.version !== 2
+        || !Array.isArray(backup.appointments)
+      ) {
         throw new Error('This is not a supported Dental App backup.');
       }
       setMessage(`Backup verified: ${backup.profiles?.length || 0} profiles and ${backup.appointments.length} appointments.`);
@@ -175,7 +179,7 @@ export default function SecurityScreen() {
       const backup = aesDecryptJson(payload, passphrase);
       if (
         backup.format !== 'dental-app-security-backup'
-        || backup.version !== 1
+        || backup.version !== 2
         || !Array.isArray(backup.appointments)
         || backup.appointments.length === 0
       ) {
